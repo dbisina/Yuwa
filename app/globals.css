@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@theme {
+  --color-porcelain: #fffcfa;
+  --color-white: #ffffff;
+  --color-blush: #f9e6ec;
+  --color-dusty: #dfa5b7;
+  --color-pink: #e98ba8;
+  --color-rose: #bd587b;
+  --color-ink: #282126;
+  --color-muted: #6f666a; /* darkened from #8E8589 for AA contrast on porcelain */
+  --font-serif: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  --font-sans: var(--font-manrope), system-ui, sans-serif;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html { scroll-behavior: auto; }
+body { background: var(--color-porcelain); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+::selection { background: var(--color-pink); color: white; }
+
+.display { font-family: var(--font-serif); font-weight: 500; line-height: 0.88; letter-spacing: -0.02em; }
+.display em { font-style: italic; font-weight: 400; color: var(--color-rose); }
+.label { font-size: 0.7rem; letter-spacing: 0.22em; text-transform: uppercase; font-weight: 600; }
+.hair { border-color: color-mix(in srgb, var(--color-ink) 14%, transparent); }
+
+.tone-blush { background: var(--color-blush); }
+.tone-rose { background: linear-gradient(160deg, var(--color-dusty), var(--color-rose)); color: white; }
+.tone-ink { background: var(--color-ink); color: var(--color-porcelain); }
+.tone-porcelain { background: var(--color-white); }
+
+:focus-visible { outline: 2px solid var(--color-rose); outline-offset: 3px; }
+
+.link-u { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size .5s var(--ease-out-expo); }
+.link-u:hover { background-size: 100% 1px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

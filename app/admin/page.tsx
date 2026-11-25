@@ -13,9 +13,11 @@ export default function Admin() {
     if (!r.ok) { setErr("Wrong token, or ADMIN_TOKEN is not set on the server."); setRows(null); return; }
     setErr(""); setRows((await r.json()).bookings);
   }
-  async function cancel(ref: string) {
-    if (!confirm(`Cancel ${ref}?`)) return;
-    await fetch(`/api/admin/bookings?ref=${ref}`, { method: "DELETE", headers: h() }); load();
+  async function change(ref: string, method: "DELETE" | "POST", refund = true, question = "") {
+    if (question && !confirm(question)) return;
+    const r = await fetch(`/api/admin/bookings?ref=${ref}&refund=${refund ? 1 : 0}`, { method, headers: h() });
+    await load();
+    if (!r.ok) setErr((await r.json()).message);
   }
   return (
     <div className="mx-auto max-w-[1100px] px-5 pt-36">
@@ -29,10 +31,19 @@ export default function Admin() {
       {rows && (rows.length === 0 ? <p className="mt-10 text-muted">No bookings yet.</p> : (
         <ul className="mt-10 divide-y hair border-y hair">
           {rows.map((b) => (
-            <li key={b.ref} className={`grid gap-2 py-4 md:grid-cols-[9rem_1fr_auto] ${b.status === "cancelled" ? "opacity-40" : ""}`}>
+            <li key={b.ref} className={`grid gap-2 py-4 md:grid-cols-[9rem_1fr_auto] ${b.status === "cancelled" || b.status === "expired" ? "opacity-50" : ""}`}>
               <div><p className="label">{b.date}</p><p>{b.time} · {b.mins}m</p></div>
               <div><p className="font-medium">{b.serviceName}</p><p className="text-sm text-muted">{b.name} · {b.phone} · {b.email}</p>{(b.extensionColour || b.notes) && <p className="text-sm">{b.extensionColour} {b.notes}</p>}</div>
-              <div className="label flex items-center gap-4">{b.ref}{b.status === "confirmed" ? <button onClick={() => cancel(b.ref)} className="link-u text-rose">Cancel</button> : <span>Cancelled</span>}</div>
+              <div className="label flex flex-wrap items-center gap-4">
+                <span>{b.ref}</span><span>{b.status}{b.fee ? ` · $${b.fee} ${b.payment?.replace("_", " ")}` : ""}</span>
+                {(b.status === "confirmed" || b.status === "pending") && (b.payment === "paid" ? (
+                  <>
+                    <button onClick={() => change(b.ref, "DELETE", true, `Cancel ${b.ref} and refund $${b.fee}?`)} className="link-u text-rose">Cancel + refund</button>
+                    <button onClick={() => change(b.ref, "DELETE", false, `Cancel ${b.ref} and KEEP the $${b.fee} fee? Only for no-shows or late cancellations.`)} className="link-u">Cancel, keep fee</button>
+                  </>
+                ) : <button onClick={() => change(b.ref, "DELETE", false, `Cancel ${b.ref}?`)} className="link-u text-rose">Cancel</button>)}
+                {b.payment === "refund_failed" && <button onClick={() => change(b.ref, "POST")} className="link-u text-rose">Retry refund</button>}
+              </div>
             </li>
           ))}
         </ul>

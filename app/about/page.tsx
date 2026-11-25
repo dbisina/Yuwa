@@ -1,31 +1,50 @@
-import Frame from "@/components/Frame";
+import Image from "next/image";
 import BookLink from "@/components/BookLink";
+import PageHead from "@/components/PageHead";
+import ScrollWords from "@/components/ScrollWords";
 import { Mask, Reveal } from "@/components/Reveal";
+import { img } from "@/content/images";
 import { meta } from "@/lib/seo";
 
-export const metadata = meta("About", "The philosophy behind Yuwa Hair World: braiding, installs and makeup in Adelaide, done with care.", "/about");
+export const metadata = meta("Our Story", "The philosophy behind Yuwa Hair World: braiding, installs and makeup in Adelaide, done with care.", "/about");
+
+const beliefs = [
+  { title: "Clarity", accent: "first.", body: "Every service lists its price and duration up front, so there is no guessing before you sit down.", photos: [img.pinkFro, img.brickBraids] },
+  { title: "Prepared", accent: "together.", body: "Clear preparation guidance means your appointment starts on time and your style sits beautifully.", photos: [img.closeTwists, img.backBraids] },
+  { title: "Start by", accent: "talking.", body: "A complimentary 15-minute consultation, by phone or in person, for anyone unsure where to begin.", photos: [img.pinkLaugh, img.flowers] },
+];
 
 export default function About() {
   return (
-    <div className="mx-auto max-w-[1500px] px-5 pt-36 md:px-10">
-      <p className="label text-rose">About</p>
-      <h1 className="display mt-4 text-[clamp(3.4rem,11vw,10rem)]">Beauty is <em>an art.</em></h1>
-      <div className="mt-20 grid gap-12 md:grid-cols-12">
-        <Mask className="md:col-span-5"><Frame alt="Portrait of the Yuwa founder" ratio="tall" tone="rose" label="Founder portrait - to be supplied" /></Mask>
-        <div className="space-y-8 md:col-span-6 md:col-start-7 md:pt-24">
-          <Reveal><p className="display text-[clamp(1.9rem,3.6vw,3.2rem)] !leading-[1.1]">At Yuwa, beauty is more than the final look. It is the experience, the confidence and the artistry behind every detail.</p></Reveal>
-          <Reveal delay={0.1}><p className="text-muted">Yuwa works across braids, cornrows, crochet, installs and makeup. New here? A complimentary 15-minute consultation, by phone or in person, gives you clear direction on what is achievable before you commit.</p></Reveal>
-          <Reveal delay={0.15}><p className="border-l-2 border-rose pl-4 text-sm text-muted"><span className="label text-ink">Founder story - coming</span><br />This space is reserved for the founder&apos;s own words, team and credentials. They will be added once supplied, and not before.</p></Reveal>
-        </div>
-      </div>
-      <section className="mt-32 grid gap-8 border-t hair pt-12 md:grid-cols-3">
-        {[["Clarity first", "Every service lists its price and duration up front."],
-          ["Prepared together", "Clear preparation guidance so your appointment runs smoothly."],
-          ["Start with a conversation", "A free consultation for anyone unsure where to begin."]].map(([t, d], i) => (
-          <Reveal key={t} delay={i * 0.08}><h2 className="display text-4xl">{t}</h2><p className="mt-3 text-sm text-muted">{d}</p></Reveal>
+    <>
+      <PageHead kicker="Our story" title={<>Beauty is <em>an art.</em></>}>
+        <p>Braids, cornrows, crochet, installs and makeup in Adelaide.</p>
+      </PageHead>
+      <div className="mx-auto max-w-[1500px] px-5 md:px-10">
+        <ScrollWords className="display mx-auto max-w-5xl py-24 text-center text-[clamp(2rem,4.8vw,4.6rem)] !leading-[1.14] md:py-40"
+          text="At Yuwa, beauty is more than the final look. It is the experience, the confidence and the artistry behind every detail." />
+        {beliefs.map((b, i) => (
+          <section key={b.accent} className="grid items-center gap-10 py-12 md:grid-cols-12 md:py-20">
+            <Reveal className={`md:col-span-5 ${i % 2 ? "md:order-2 md:col-start-8" : ""}`}>
+              <h2 className="display text-[clamp(3rem,6.5vw,6.5rem)]">{b.title} <em>{b.accent}</em></h2>
+              <p className="mt-6 max-w-sm text-lg text-muted">{b.body}</p>
+            </Reveal>
+            <div className={`grid grid-cols-2 items-start gap-3 md:col-span-6 md:gap-5 ${i % 2 ? "md:order-1 md:col-start-1" : "md:col-start-7"}`}>
+              {b.photos.map((p, j) => (
+                <Mask key={p.src} delay={j * 0.1} className={j ? "mt-14" : ""}>
+                  <div className={`zoom relative aspect-[3/4] overflow-hidden ${j ? "rounded-b-full" : "rounded-t-full"}`}><Image src={p.src} alt={p.alt} fill sizes="(min-width:768px) 25vw, 45vw" className="object-cover" /></div>
+                </Mask>
+              ))}
+            </div>
+          </section>
         ))}
-      </section>
-      <div className="mt-20"><BookLink /></div>
-    </div>
+        <section className="mt-16 rounded-[2.5rem] bg-blush p-8 md:p-16">
+          <p className="label text-berry">Founder story, coming</p>
+          <p className="display mt-4 max-w-3xl text-4xl md:text-5xl">This space is reserved for the founder&apos;s <em>own words.</em></p>
+          <p className="mt-5 max-w-xl text-muted">Portrait, team and credentials will be added once supplied, and not before.</p>
+          <div className="mt-8"><BookLink /></div>
+        </section>
+      </div>
+    </>
   );
 }

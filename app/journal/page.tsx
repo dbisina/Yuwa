@@ -1,3 +1,4 @@
+import PageHead from "@/components/PageHead";
 import Link from "next/link";
 import Frame from "@/components/Frame";
 import { articles } from "@/content/journal";
@@ -7,9 +8,9 @@ export const metadata = meta("Journal", "Styling guides and beauty inspiration f
 
 export default function Journal() {
   return (
-    <div className="mx-auto max-w-[1500px] px-5 pt-36 md:px-10">
-      <p className="label text-rose">Journal</p>
-      <h1 className="display mt-4 text-[clamp(3.4rem,11vw,10rem)]">The <em>journal</em></h1>
+    <>
+    <PageHead kicker="Journal" title={<>The <em>journal</em></>} />
+    <div className="mx-auto max-w-[1500px] px-5 md:px-10">
       <ul className="mt-16 grid gap-12 md:grid-cols-2">
         {articles.map((a) => (
           <li key={a.slug}>
@@ -23,5 +24,6 @@ export default function Journal() {
         ))}
       </ul>
     </div>
+    </>
   );
 }

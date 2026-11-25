@@ -1,3 +1,4 @@
+import PageHead from "@/components/PageHead";
 import ContactForm from "@/components/ContactForm";
 import BookLink from "@/components/BookLink";
 import { site } from "@/content/site";
@@ -8,9 +9,9 @@ export const metadata = meta("Contact", "Contact Yuwa Hair World in Adelaide, or
 export default function Contact() {
   const socials = Object.entries(site.social).filter(([, v]) => v) as [string, string][];
   return (
-    <div className="mx-auto max-w-[1500px] px-5 pt-36 md:px-10">
-      <p className="label text-rose">Contact</p>
-      <h1 className="display mt-4 text-[clamp(3.4rem,11vw,10rem)]">Say <em>hello</em></h1>
+    <>
+    <PageHead kicker="Contact" title={<>Say <em>hello</em></>} />
+    <div className="mx-auto max-w-[1500px] px-5 md:px-10">
       <div className="mt-16 grid gap-16 md:grid-cols-12">
         <div className="space-y-10 md:col-span-5">
           <div><p className="label text-rose">Studio</p><p className="mt-2">{site.address ? `${site.address.street}, ${site.address.suburb} ${site.address.postcode}` : site.addressNote}</p></div>
@@ -32,5 +33,6 @@ export default function Contact() {
         )}
       </section>
     </div>
+    </>
   );
 }

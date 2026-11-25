@@ -1,38 +1,85 @@
 @import "tailwindcss";
 
+/* Yuwa pink system: hot pink leads, berry grounds, candy and blush support, butter is the only outside pop. */
 @theme {
-  --color-porcelain: #fffcfa;
-  --color-white: #ffffff;
-  --color-blush: #f9e6ec;
-  --color-dusty: #dfa5b7;
-  --color-pink: #e98ba8;
-  --color-rose: #bd587b;
-  --color-ink: #282126;
-  --color-muted: #6f666a; /* darkened from #8E8589 for AA contrast on porcelain */
-  --font-serif: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
-  --font-sans: var(--font-manrope), system-ui, sans-serif;
+  --color-porcelain: oklch(0.982 0.009 355);
+  --color-white: oklch(0.995 0.004 355);
+  --color-blush: oklch(0.928 0.043 355);
+  --color-dusty: oklch(0.85 0.085 355);
+  --color-pink: oklch(0.78 0.14 355);
+  --color-rose: oklch(0.55 0.215 5);
+  --color-berry: oklch(0.36 0.135 358);
+  --color-butter: oklch(0.92 0.12 92);
+  --color-ink: oklch(0.23 0.055 355);
+  --color-muted: oklch(0.46 0.045 355);
+  --font-serif: var(--font-fraunces), Georgia, serif;
+  --font-poster: var(--font-league), "Oswald", Impact, sans-serif;
+  --font-sans: var(--font-figtree), system-ui, sans-serif;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html { scroll-behavior: auto; }
 body { background: var(--color-porcelain); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
-::selection { background: var(--color-pink); color: white; }
+::selection { background: var(--color-butter); color: var(--color-ink); }
 
-.display { font-family: var(--font-serif); font-weight: 500; line-height: 0.88; letter-spacing: -0.02em; }
-.display em { font-style: italic; font-weight: 400; color: var(--color-rose); }
-.label { font-size: 0.7rem; letter-spacing: 0.22em; text-transform: uppercase; font-weight: 600; }
-.hair { border-color: color-mix(in srgb, var(--color-ink) 14%, transparent); }
+/* Story voice */
+.display { font-family: var(--font-serif); font-weight: 420; line-height: 0.96; letter-spacing: -0.025em; font-variation-settings: "SOFT" 100, "WONK" 0; text-wrap: balance; }
+.display em { font-style: italic; font-weight: 350; color: var(--color-rose); font-variation-settings: "SOFT" 100, "WONK" 1; }
+/* Shout voice */
+.poster { font-family: var(--font-poster); font-weight: 400; line-height: 0.88; letter-spacing: 0.004em; text-transform: uppercase; }
+.label { font-size: 0.74rem; letter-spacing: 0.13em; text-transform: uppercase; font-weight: 700; }
+.hair { border-color: color-mix(in oklab, var(--color-ink) 16%, transparent); }
 
 .tone-blush { background: var(--color-blush); }
-.tone-rose { background: linear-gradient(160deg, var(--color-dusty), var(--color-rose)); color: white; }
+.tone-rose { background: linear-gradient(160deg, var(--color-pink), var(--color-rose)); color: var(--color-white); }
 .tone-ink { background: var(--color-ink); color: var(--color-porcelain); }
 .tone-porcelain { background: var(--color-white); }
+/* On saturated grounds the italic accent flips to butter or candy */
+.on-rose em { color: var(--color-butter); }
+.on-dark em { color: var(--color-pink); }
 
-:focus-visible { outline: 2px solid var(--color-rose); outline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--color-ink); outline-offset: 3px; }
+.on-rose :focus-visible, .on-dark :focus-visible { outline-color: var(--color-butter); }
 
-.link-u { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size .5s var(--ease-out-expo); }
-.link-u:hover { background-size: 100% 1px; }
+.link-u { background: linear-gradient(currentColor, currentColor) 0 100% / 0 2px no-repeat; transition: background-size .3s var(--ease-out-expo); }
+.press { transition: transform .16s ease-out, background-color .2s ease, color .2s ease; }
+.press:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .link-u:hover { background-size: 100% 2px; }
+  .zoom img { transition: transform .9s var(--ease-out-expo); }
+  .zoom:hover img { transform: scale(1.05); }
+}
+
+.marquee { display: flex; width: max-content; animation: marquee var(--speed, 40s) linear infinite; }
+.marquee-reverse { animation-direction: reverse; }
+.marquee-wrap:hover .marquee, .marquee-wrap:focus-within .marquee, .marquee-wrap[data-paused="true"] .marquee { animation-play-state: paused; }
+@keyframes marquee { to { transform: translateX(-50%); } }
+
+/* Booking card sticker */
+.art-spin { transform-origin: 60px 60px; animation: art-spin 18s linear infinite; }
+.art-braid { animation: art-braid 3.6s linear infinite; }
+.art-bob { animation: art-bob 2.8s ease-in-out infinite; }
+.art-swoosh { stroke-dasharray: 1 1; animation: art-draw 2.8s cubic-bezier(0.77, 0, 0.175, 1) infinite; }
+.art-twinkle { animation: art-twinkle 2.4s ease-in-out infinite; }
+.art-late { animation-delay: -1.2s; }
+@keyframes art-spin { to { transform: rotate(360deg); } }
+@keyframes art-braid { to { transform: translateY(-72px); } }
+@keyframes art-bob { 50% { transform: translate(-3px, -4px); } }
+@keyframes art-draw { 0% { stroke-dashoffset: 1; opacity: 1; } 55%, 85% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes art-twinkle { 0%, 100% { transform: scale(0.55) rotate(0deg); } 50% { transform: scale(1) rotate(45deg); } }
+
+/* Torn till-roll edges, top and bottom */
+.receipt {
+  mask:
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 16px 51% repeat-x,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 16px 51% repeat-x;
+}
 
 @media (prefers-reduced-motion: reduce) {
+  .art * { animation: none !important; }
+  /* Done in CSS so server and browser render the same markup. */
+  .scroll-words span { opacity: 1 !important; }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  .marquee { animation: none; }
+  .marquee-wrap { overflow-x: auto; }
 }

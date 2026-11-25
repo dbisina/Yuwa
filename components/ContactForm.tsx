@@ -24,7 +24,8 @@ export default function ContactForm() {
       <label className="label block">Email<input name="email" type="email" required autoComplete="email" className={f} /></label>
       <label className="label block">Message<textarea name="message" required rows={4} className={f} /></label>
       <input name="company" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden /> {/* honeypot */}
-      <button disabled={state === "sending"} className="label min-h-12 bg-ink px-8 text-porcelain transition-colors hover:bg-rose disabled:opacity-50">{state === "sending" ? "Sending…" : "Send message"}</button>
+      <button disabled={state === "sending"} className="label press min-h-12 rounded-full bg-ink px-8 text-porcelain transition-colors hover:bg-rose disabled:opacity-50">{state === "sending" ? "Sending…" : "Send message"}</button>
+      <p className="text-xs text-muted">We use your details to reply. See our <a href="/privacy" className="underline">privacy policy</a>.</p>
       {state === "error" && <p role="alert" className="text-sm text-rose">{msg}</p>}
     </form>
   );

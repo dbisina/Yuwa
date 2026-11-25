@@ -10,7 +10,11 @@ let chain: Promise<unknown> = Promise.resolve();
 const locked = <T,>(fn: () => Promise<T>): Promise<T> => { const r = chain.then(fn, fn); chain = r.catch(() => {}); return r; };
 
 async function read(): Promise<Booking[]> {
-  try { return JSON.parse(await fs.readFile(FILE, "utf8")); } catch { return []; }
+  try { return JSON.parse(await fs.readFile(FILE, "utf8")); }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw e; // a damaged file must never be silently overwritten: it holds paid bookings
+  }
 }
 async function write(all: Booking[]) {
   await fs.mkdir(path.dirname(FILE), { recursive: true });
@@ -21,20 +25,15 @@ async function write(all: Booking[]) {
 
 export const listBookings = () => read();
 export const newRef = () => "YW-" + randomBytes(3).toString("hex").toUpperCase();
+export const newToken = () => randomBytes(24).toString("base64url");
 
-/** Atomically re-check the slot and insert. `check` runs against fresh data inside the lock. */
-export function insertBooking(make: (existing: Booking[]) => Booking | { error: string }) {
+/** Read, change and save as one step. `change` sees fresh data and may edit or add bookings. */
+export function mutate<T>(change: (all: Booking[]) => T) {
   return locked(async () => {
     const all = await read();
-    const res = make(all);
-    if ("error" in res) return res;
-    all.push(res); await write(all);
-    return res;
-  });
-}
-export function cancelBooking(ref: string) {
-  return locked(async () => {
-    const all = await read(); const b = all.find((x) => x.ref === ref);
-    if (!b) return false; b.status = "cancelled"; await write(all); return true;
+    const before = JSON.stringify(all);
+    const result = change(all);
+    if (JSON.stringify(all) !== before) await write(all);
+    return result;
   });
 }

@@ -25,15 +25,15 @@ export default function WorkGallery() {
       <div role="group" aria-label="Filter by category" className="label flex flex-wrap gap-3">
         {workCategories.map((c) => (
           <button key={c} onClick={() => { setCat(c); setOpen(null); }} aria-pressed={cat === c}
-            className={`min-h-11 border px-5 transition-colors ${cat === c ? "border-ink bg-ink text-porcelain" : "hair hover:border-rose hover:text-rose"}`}>{c}</button>
+            className={`press min-h-11 rounded-full px-5 ${cat === c ? "bg-rose text-white" : "bg-blush hover:bg-dusty"}`}>{c}</button>
         ))}
       </div>
-      <motion.ul layout className="mt-12 columns-1 gap-4 sm:columns-2 lg:columns-3 md:gap-6">
+      <motion.ul layout className="mt-12 columns-2 gap-3 lg:columns-3 xl:columns-4 md:gap-5">
         <AnimatePresence mode="popLayout">
           {items.map((w, i) => (
-            <motion.li layout key={w.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }} className="mb-4 break-inside-avoid md:mb-6">
-              <button onClick={() => setOpen(i)} className="group relative block w-full overflow-hidden text-left" aria-label={`View ${w.title} full screen`}>
-                <div className="transition-transform duration-[1200ms] ease-out-expo group-hover:scale-[1.04]"><Frame src={w.src} alt={w.alt} ratio={w.ratio} tone={w.tone} label={w.title} /></div>
+            <motion.li layout key={w.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }} className="mb-3 break-inside-avoid md:mb-5">
+              <button onClick={() => setOpen(i)} className="group zoom relative block w-full overflow-hidden rounded-[1.5rem] text-left" aria-label={`View ${w.title} full screen`}>
+                <Frame src={w.src} alt={w.alt} ratio={w.ratio} tone={w.tone} label={w.title} sizes="(min-width:1280px) 25vw, (min-width:1024px) 33vw, 50vw" />
                 <span className="label absolute inset-x-0 bottom-0 translate-y-full bg-porcelain/95 px-4 py-3 transition-transform duration-500 group-hover:translate-y-0 group-focus-visible:translate-y-0">{w.title} · {w.category}</span>
               </button>
             </motion.li>

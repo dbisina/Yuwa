@@ -36,7 +36,7 @@ export function Lines({ lines, className = "", delay = 0 }: { lines: ReactNode[]
   return (
     <span className={className}>
       {lines.map((l, i) => (
-        <span key={i} className="block overflow-hidden pb-[0.08em]">
+        <span key={i} className="-mb-[0.16em] block overflow-hidden px-[0.12em] pb-[0.24em]">
           <motion.span className="block" initial={reduce ? false : { y: "110%" }} animate={{ y: 0 }} transition={{ duration: 1.1, ease, delay: delay + i * 0.12 }}>
             {l}
           </motion.span>

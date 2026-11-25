@@ -1,3 +1,4 @@
+import PageHead from "@/components/PageHead";
 import Link from "next/link";
 import BookLink from "@/components/BookLink";
 import { Reveal } from "@/components/Reveal";
@@ -8,10 +9,11 @@ export const metadata = meta("Services & Prices", "Braids, cornrows, crochet, wi
 
 export default function Services() {
   return (
-    <div className="mx-auto max-w-[1500px] px-5 pb-12 pt-36 md:px-10">
-      <p className="label text-rose">Services</p>
-      <h1 className="display mt-4 text-[clamp(3.4rem,11vw,10rem)]">Choose your <em>style</em></h1>
-      <p className="mt-8 max-w-xl text-muted">Every price and duration is listed. A 15% surcharge applies on public holidays.</p>
+    <>
+    <PageHead kicker="Services" title={<>Choose your <em>style</em></>}>
+      <p>Every price and duration is listed. A 15% surcharge applies on public holidays.</p>
+    </PageHead>
+    <div className="mx-auto max-w-[1500px] px-5 pb-12 md:px-10">
       <nav aria-label="Service collections" className="label mt-12 flex flex-wrap gap-x-8 gap-y-3 border-y hair py-5">
         {collections.map((c) => <a key={c.slug} href={`#${c.slug}`} className="link-u">{c.title}</a>)}
       </nav>
@@ -28,13 +30,13 @@ export default function Services() {
               </Reveal>
               <ul className="md:col-span-7">
                 {c.variants.map((v) => (
-                  <li key={v.id} className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-1 border-b hair py-4 first:border-t">
+                  <li key={v.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b hair py-4 first:border-t">
                     <div>
                       <p className="font-medium">{v.name}</p>
                       <p className="text-xs text-muted">{fmtDuration(v.mins)}{v.note ? ` · ${v.note}` : ""}</p>
                     </div>
                     <div className="flex items-center gap-5">
-                      <span className="display text-3xl">{fmtPrice(v.price)}</span>
+                      <span className="display text-2xl md:text-3xl">{fmtPrice(v.price)}</span>
                       <BookLink id={v.id} variant="ghost" className="!px-4">Book</BookLink>
                     </div>
                   </li>
@@ -45,5 +47,6 @@ export default function Services() {
         ))}
       </div>
     </div>
+    </>
   );
 }

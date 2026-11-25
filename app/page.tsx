@@ -1,10 +1,14 @@
+import Image from "next/image";
 import Link from "next/link";
-import Frame from "@/components/Frame";
 import BookLink from "@/components/BookLink";
+import Marquee, { PausableRows } from "@/components/Marquee";
+import PhoneMock from "@/components/PhoneMock";
+import ScrollWords from "@/components/ScrollWords";
 import { Lines, Mask, Reveal } from "@/components/Reveal";
 import { collections, fmtPrice, startingPrice } from "@/content/services";
-import { work } from "@/content/work";
-import { img } from "@/content/images";
+import { work, type WorkItem } from "@/content/work";
+import { img, serviceImage, type Img } from "@/content/images";
+import { appFeatures, chapters } from "@/content/story";
 import { meta } from "@/lib/seo";
 
 export const metadata = meta(
@@ -13,102 +17,131 @@ export const metadata = meta(
   "/",
 );
 
+const cardTones = ["bg-rose text-white", "bg-pink text-ink", "bg-butter text-ink", "bg-blush text-ink", "bg-berry text-porcelain", "bg-dusty text-ink", "bg-ink text-porcelain"];
+const ticker = ["Goddess braids", "Fulani", "Boho", "Cornrows", "Faux locs", "Sew-ins", "Frontals", "Soft glam"];
+const hero = [
+  { photo: img.braidBun, wrap: "", height: "h-[34svh] md:h-[52svh]" },
+  { photo: img.headwrap, wrap: "", height: "h-[42svh] md:h-[66svh]" },
+  { photo: img.honeyBraids, wrap: "hidden md:block", height: "h-[58svh]" },
+  { photo: img.pinkLaugh, wrap: "hidden md:block", height: "h-[46svh]" },
+];
+
+function Photo({ p, className, sizes, priority }: { p: Pick<Img, "src" | "alt">; className: string; sizes: string; priority?: boolean }) {
+  return <div className={`zoom relative overflow-hidden ${className}`}><Image src={p.src} alt={p.alt} fill sizes={sizes} priority={priority} className="object-cover" /></div>;
+}
+
+const strip = (items: WorkItem[]) => items.map((w) => (
+  <Link key={w.id} href="/work" className="mr-3 block w-[58vw] max-w-[320px] shrink-0 md:mr-5">
+    <Photo p={{ src: w.src!, alt: w.alt }} className="aspect-[4/5] rounded-[1.75rem]" sizes="320px" />
+    <span className="label mt-3 block">{w.title}</span>
+  </Link>
+));
+
 export default function Home() {
   return (
     <>
       {/* HERO */}
-      <section className="relative min-h-[100svh] overflow-hidden pt-24">
-        <div className="mx-auto grid max-w-[1500px] gap-8 px-5 md:grid-cols-12 md:px-10">
-          <div className="relative z-10 flex flex-col justify-end pb-10 md:col-span-8 md:pb-20">
-            <p className="label mb-6 text-rose">Hair &amp; beauty · Adelaide</p>
-            <h1 className="display whitespace-nowrap text-[clamp(3.4rem,9vw,9.5rem)]">
-              <Lines delay={0.2} lines={["Your beauty.", <span key="e">Your <em>expression.</em></span>, "Your moment."]} />
-            </h1>
-            <div className="mt-10 flex flex-wrap items-center gap-6">
-              <BookLink />
-              <Link href="/services" className="label link-u pb-1">Explore services</Link>
-            </div>
-          </div>
-          <div className="relative md:col-span-4 md:-mt-6">
-            <Mask delay={0.4}><Frame src={img.hero.src} alt={img.hero.alt} ratio="tall" tone="rose" priority sizes="(min-width:768px) 33vw, 90vw" /></Mask>
-            <p className="label absolute -left-2 top-1/2 hidden origin-left -rotate-90 text-[0.6rem] text-muted md:block">Braids · Cornrows · Installs · Makeup</p>
+      <section className="on-rose overflow-hidden bg-rose pt-28 text-white md:pt-36">
+        <div className="mx-auto max-w-[1500px] px-5 text-center md:px-10">
+          <p className="label">Hair &amp; beauty · Adelaide</p>
+          <h1 className="display mx-auto mt-5 text-[clamp(3.1rem,10vw,10rem)] !leading-[0.94]">
+            <Lines delay={0.1} lines={["Your beauty,", <em key="e">your expression,</em>, "your moment."]} />
+          </h1>
+          <div className="mt-9 flex flex-wrap items-center justify-center gap-6">
+            <BookLink variant="light" />
+            <Link href="/work" className="label link-u pb-1">Open the lookbook</Link>
           </div>
         </div>
-      </section>
-
-      {/* STATEMENT */}
-      <section className="mx-auto max-w-[1500px] px-5 py-32 md:px-10 md:py-48">
-        <Reveal>
-          <p className="display max-w-6xl text-[clamp(2.2rem,6vw,6rem)] !leading-[1.02]">
-            At Yuwa, beauty is more than the final look. It is the experience, the <em>confidence</em> and the artistry behind every detail.
-          </p>
-        </Reveal>
-      </section>
-
-      {/* SERVICES: editorial index */}
-      <section className="tone-blush py-24 md:py-40">
-        <div className="mx-auto max-w-[1500px] px-5 md:px-10">
-          <Reveal className="mb-16 flex flex-wrap items-end justify-between gap-6">
-            <h2 className="display text-[clamp(3rem,9vw,8rem)]">The <em>collection</em></h2>
-            <Link href="/services" className="label link-u pb-1">All services &amp; prices →</Link>
-          </Reveal>
-          <ol className="border-t hair">
-            {collections.map((c, i) => (
-              <li key={c.slug} className="border-b hair">
-                <Link href={`/services/${c.slug}`} className="group grid items-center gap-4 py-8 md:grid-cols-12 md:py-10">
-                  <span className="label text-rose md:col-span-1">{String(i + 1).padStart(2, "0")}</span>
-                  <span className="display text-[clamp(2rem,5vw,4.6rem)] transition-transform duration-700 ease-out-expo group-hover:translate-x-3 md:col-span-6">{c.title}</span>
-                  <span className="max-w-sm text-sm text-muted md:col-span-3">{c.blurb}</span>
-                  <span className="label md:col-span-2 md:text-right">
-                    {startingPrice(c) !== null ? `From ${fmtPrice(startingPrice(c))}` : "Complimentary"} <span aria-hidden className="inline-block transition-transform duration-500 group-hover:translate-x-1">→</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      {/* SIGNATURE WORK */}
-      <section className="mx-auto max-w-[1500px] px-5 py-24 md:px-10 md:py-40">
-        <Reveal className="mb-14 grid gap-6 md:grid-cols-12">
-          <h2 className="display text-[clamp(3rem,9vw,8rem)] md:col-span-8">Signature <em>work</em></h2>
-          <p className="self-end text-sm text-muted md:col-span-4">The work is the proof. Reference photography shown until Yuwa&apos;s own is added.</p>
-        </Reveal>
-        <div className="grid grid-cols-6 items-end gap-3 md:gap-6">
-          {work.slice(0, 4).map((w, i) => (
-            <Mask key={w.id} delay={i * 0.1} className={["col-span-4 md:col-span-3", "col-span-2 md:col-span-2 md:translate-y-16", "col-span-3 md:col-span-2", "col-span-3 md:col-span-3"][i]}>
-              <Frame src={w.src} alt={w.alt} ratio={w.ratio} tone={w.tone} label={w.title} />
+        <div className="mx-auto mt-14 grid max-w-[1500px] grid-cols-2 items-end gap-3 px-3 md:grid-cols-4 md:gap-5 md:px-10">
+          {hero.map((h, i) => (
+            <Mask key={h.photo.src} delay={0.25 + i * 0.08} className={h.wrap}>
+              <Photo p={h.photo} priority={i < 2} sizes="(min-width:768px) 25vw, 50vw" className={`rounded-t-full ${h.height}`} />
             </Mask>
           ))}
         </div>
-        <div className="mt-24"><Link href="/work" className="label link-u pb-1">See the full portfolio →</Link></div>
       </section>
 
-      {/* EXPERIENCE + HOW BOOKING WORKS */}
-      <section className="tone-ink py-24 md:py-40">
-        <div className="mx-auto grid max-w-[1500px] gap-16 px-5 md:grid-cols-12 md:px-10">
-          <div className="md:col-span-5">
-            <p className="label mb-6 text-pink">The Yuwa experience</p>
-            <h2 className="display text-[clamp(2.6rem,6vw,6rem)]">Not sure where to <em className="!text-pink">start?</em></h2>
-            <p className="mt-8 max-w-md text-white/75">Book the complimentary 15-minute consultation, by phone or in person. Sit down with a stylist, talk through your hair, and learn what results are achievable.</p>
-            <div className="mt-8"><BookLink id={59433565} variant="light">Book a free consultation</BookLink></div>
+      {/* TICKER */}
+      <Marquee speed={32} className="bg-butter py-5 text-ink">
+        {ticker.map((t) => <span key={t} className="poster flex items-center gap-8 whitespace-nowrap pr-8 text-5xl md:text-7xl">{t}<span aria-hidden className="text-rose">✿</span></span>)}
+      </Marquee>
+
+      {/* STATEMENT */}
+      <section className="mx-auto max-w-[1300px] px-5 py-28 md:px-10 md:py-44">
+        <ScrollWords className="display text-center text-[clamp(2.2rem,5.4vw,5.4rem)] !leading-[1.1]"
+          text="At Yuwa, beauty is more than the final look. It is the experience, the confidence and the artistry behind every detail." />
+      </section>
+
+      {/* STORY: stacked chapters */}
+      <section aria-labelledby="story" className="mx-auto max-w-[1500px] px-3 md:px-10">
+        <h2 id="story" className="poster mb-10 px-2 text-[clamp(4rem,13vw,12.5rem)] text-rose">A day in the chair</h2>
+        <ol>
+          {chapters.map((c, i) => (
+            <li key={c.when} className="sticky mb-6" style={{ top: `${5.5 + i * 0.9}rem` }}>
+              <article className={`grid overflow-hidden rounded-[2rem] md:h-[min(72svh,640px)] md:grid-cols-2 ${c.tone}`}>
+                <div className="flex flex-col justify-center gap-6 p-7 md:gap-10 md:p-14">
+                  <p className="label">Chapter {i + 1} · {c.when}</p>
+                  <div>
+                    <h3 className="display text-[clamp(2.4rem,5vw,5.2rem)]">{c.title} <em className={i === 1 ? "!text-berry" : ""}>{c.accent}</em></h3>
+                    <p className="mt-5 max-w-md md:text-lg">{c.body}</p>
+                  </div>
+                </div>
+                <Photo p={c.image} className="h-[28svh] md:h-full" sizes="(min-width:768px) 50vw, 95vw" />
+              </article>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-6 text-center"><BookLink id={59433565} variant="ghost">Start with a free consultation</BookLink></div>
+      </section>
+
+      {/* SERVICES: colour-coded cards */}
+      <section className="mx-auto max-w-[1500px] px-3 py-24 md:px-10 md:py-40">
+        <Reveal className="mb-12 flex flex-wrap items-end justify-between gap-6 px-2">
+          <h2 className="display text-[clamp(3rem,8vw,7.5rem)]">Pick your <em>flavour</em></h2>
+          <Link href="/services" className="label link-u pb-1">All services &amp; prices →</Link>
+        </Reveal>
+        <ul className="grid gap-3 sm:grid-cols-2 md:gap-5 lg:grid-cols-4">
+          {collections.map((c, i) => (
+            <li key={c.slug} className={i === 0 ? "sm:col-span-2" : ""}>
+              <Link href={`/services/${c.slug}`} className={`press zoom flex h-full flex-col rounded-[2rem] p-3 ${cardTones[i % cardTones.length]}`}>
+                {serviceImage[c.slug] && <Photo p={serviceImage[c.slug]} className="h-64 rounded-[1.4rem] md:h-72" sizes="(min-width:1024px) 40vw, 95vw" />}
+                <div className="flex flex-1 flex-col gap-3 px-3 pb-3 pt-5">
+                  <h3 className="poster text-5xl">{c.title}</h3>
+                  <p className="text-sm">{c.blurb}</p>
+                  <span className="label mt-auto w-fit rounded-full bg-porcelain px-4 py-2.5 text-ink">{startingPrice(c) !== null ? `From ${fmtPrice(startingPrice(c))}` : "Complimentary"} →</span>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* LOOKBOOK strips */}
+      <section aria-labelledby="looks" className="overflow-hidden bg-blush py-24 md:py-32">
+        <div className="mx-auto mb-12 flex max-w-[1500px] flex-wrap items-end justify-between gap-6 px-5 md:px-10">
+          <h2 id="looks" className="poster text-[clamp(4rem,13vw,12rem)] text-rose">The lookbook</h2>
+          <p className="max-w-sm text-sm">Mood and inspiration for now. These are reference photos, not Yuwa&apos;s own work, which will replace them.</p>
+        </div>
+        <PausableRows rows={[strip(work.slice(0, 8)), strip(work.slice(8, 16))]} />
+        <div className="mt-8 text-center"><Link href="/work" className="label press inline-flex min-h-12 items-center rounded-full bg-ink px-7 text-porcelain hover:bg-rose">See all {work.length} looks →</Link></div>
+      </section>
+
+      {/* APP */}
+      <section aria-labelledby="app" className="mx-auto max-w-[1500px] px-3 pt-24 md:px-10 md:pt-40">
+        <div className="on-dark grid gap-12 overflow-hidden rounded-[2.5rem] bg-ink px-6 pt-12 text-porcelain md:grid-cols-2 md:p-16">
+          <div className="self-center">
+            <p className="label w-fit rounded-full bg-butter px-4 py-2 text-ink">Coming soon</p>
+            <h2 id="app" className="display mt-6 text-[clamp(2.8rem,6vw,6rem)]">Yuwa, in your <em>pocket.</em></h2>
+            <p className="mt-6 max-w-md text-white/80">We are building a Yuwa app. Here is what we are planning for it.</p>
+            <ul className="mt-8 grid gap-5 sm:grid-cols-2">
+              {appFeatures.map(([t, d]) => <li key={t} className="border-t border-white/20 pt-4"><p className="poster text-3xl text-pink">{t}</p><p className="mt-1 text-sm text-white/75">{d}</p></li>)}
+            </ul>
+            <Link href="/app" className="label press mt-10 inline-flex min-h-12 items-center rounded-full bg-rose px-7 text-white hover:bg-porcelain hover:text-ink">Peek at the app →</Link>
           </div>
-          <ol className="md:col-span-6 md:col-start-7">
-            {[
-              ["Browse", "Explore every service with its starting price and duration."],
-              ["Select", "Choose the exact style, size and length you want."],
-              ["Book", "Pick a day and time from live availability. Add your extension colour in the notes."],
-              ["Confirm", "You get a reference straight away. Final price and payment are confirmed by Yuwa."],
-            ].map(([t, d], i) => (
-              <Reveal key={t} delay={i * 0.08}>
-                <li className="grid grid-cols-[3rem_1fr] gap-4 border-t border-white/15 py-6">
-                  <span className="label text-pink">{String(i + 1).padStart(2, "0")}</span>
-                  <div><p className="display text-4xl">{t}</p><p className="mt-2 text-sm text-white/70">{d}</p></div>
-                </li>
-              </Reveal>
-            ))}
-          </ol>
+          <div className="flex h-[420px] items-start justify-center gap-4 md:h-auto md:items-center">
+            <PhoneMock screen="book" className="-rotate-6 md:self-center" />
+            <PhoneMock screen="looks" className="mt-16 hidden rotate-6 lg:block md:self-center" />
+          </div>
         </div>
       </section>
     </>

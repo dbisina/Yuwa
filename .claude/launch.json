@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "yuwa-dev", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "-p", "3100"], "port": 3100 }
+    { "name": "yuwa-dev", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "-p", "3100"], "port": 3100 },
+    { "name": "yuwa-app", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "../Yuwa-app", "run", "start", "--", "--port", "8081"], "port": 8081 }
   ]
 }

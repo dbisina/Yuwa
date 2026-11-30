@@ -1,15 +1,13 @@
-// Portfolio. Currently REFERENCE imagery (see content/images.ts), not Yuwa's work.
-// To add real work: drop the file in /public/work and set `src` (e.g. "/work/fulani-01.jpg"), and remove `ref`.
+// Starting lookbook: REFERENCE imagery (see content/images.ts), not Yuwa's work. Replace it in the CRM.
 import { img, type Img } from "./images";
 
 export type WorkItem = {
-  id: string; title: string; category: "Braids" | "Cornrows" | "Weaves & Wigs" | "Makeup";
+  id: string; title: string; category: string;
   service: string; // collection slug
-  src: string | null; alt: string; ratio: "portrait" | "landscape" | "square" | "tall"; tone: "blush" | "rose" | "ink" | "porcelain";
-  ref?: Img; // set while using reference imagery
+  image: Img; ratio: "portrait" | "landscape" | "square" | "tall";
 };
-const w = (id: string, title: string, category: WorkItem["category"], service: string, ref: Img, ratio: WorkItem["ratio"], tone: WorkItem["tone"] = "blush"): WorkItem =>
-  ({ id, title, category, service, src: ref.src, alt: ref.alt, ratio, tone, ref });
+const w = (id: string, title: string, category: string, service: string, image: Img, ratio: WorkItem["ratio"]): WorkItem =>
+  ({ id, title, category, service, image, ratio });
 
 export const work: WorkItem[] = [
   w("w1", "Long braids with beads", "Braids", "goddess-boho-braids", img.goddess, "tall"),

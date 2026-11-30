@@ -2,13 +2,13 @@
 import Link from "next/link";
 import { useState } from "react";
 
-export default function TestPay({ bookingRef, token }: { bookingRef: string; token: string }) {
+export default function TestPay({ bookingRef, token, request }: { bookingRef: string; token: string; request?: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const back = `/manage/${bookingRef}?t=${token}`;
   async function pay() {
     setBusy(true); setErr("");
-    const r = await fetch("/api/pay/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ref: bookingRef, t: token }) }).catch(() => null);
+    const r = await fetch("/api/pay/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ref: bookingRef, t: token, r: request }) }).catch(() => null);
     if (r?.ok) window.location.assign(`${back}&paid=1`);
     else { setErr((await r?.json().catch(() => null))?.message ?? "Could not reach the server."); setBusy(false); }
   }

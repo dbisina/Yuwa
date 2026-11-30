@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { site } from "@/content/site";
-import { collections } from "@/content/services";
+import type { Content } from "@/content/model";
+import { getContent } from "./content";
 
 export function meta(title: string, description: string, path: string, opts: { noindex?: boolean } = {}): Metadata {
+  const { site } = getContent();
   const url = `${site.url}${path}`;
   return {
     title, description, alternates: { canonical: url },
@@ -12,8 +13,8 @@ export function meta(title: string, description: string, path: string, opts: { n
   };
 }
 
-// Only verified fields are emitted. Add address/phone/hours/sameAs in content/site.ts and they appear here automatically.
-export function localBusinessLd() {
+// Only supplied fields are emitted. Add address, phone and socials in the CRM and they appear here automatically.
+export function localBusinessLd({ site, services }: Content) {
   const sameAs = Object.values(site.social).filter(Boolean);
   return {
     "@context": "https://schema.org", "@type": "HairSalon", name: site.name, url: site.url,
@@ -25,16 +26,17 @@ export function localBusinessLd() {
     ...(sameAs.length && { sameAs }),
     hasOfferCatalog: {
       "@type": "OfferCatalog", name: "Services",
-      itemListElement: collections.map((c) => ({ "@type": "OfferCatalog", name: c.title, url: `${site.url}/services/${c.slug}` })),
+      itemListElement: services.collections.map((c) => ({ "@type": "OfferCatalog", name: c.title, url: `${site.url}/services/${c.slug}` })),
     },
   };
 }
 
 export const breadcrumbLd = (items: { name: string; path: string }[]) => ({
   "@context": "https://schema.org", "@type": "BreadcrumbList",
-  itemListElement: items.map((it, i) => ({ "@type": "ListItem", position: i + 1, name: it.name, item: `${site.url}${it.path}` })),
+  itemListElement: items.map((it, i) => ({ "@type": "ListItem", position: i + 1, name: it.name, item: `${getContent().site.url}${it.path}` })),
 });
 
+// The text now comes from an editor, so "<" is escaped to keep it from closing the script tag.
 export const Ld = ({ data }: { data: object }) => (
-  <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
+  <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }} />
 );

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useContent } from "./Content";
 import { bookUrl } from "@/content/site";
 
 const links = [
@@ -11,6 +12,7 @@ const links = [
 
 export default function Nav() {
   const path = usePathname();
+  const { announcement, site } = useContent();
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(false); }, [path]);
   useEffect(() => { document.body.style.overflow = open ? "hidden" : ""; }, [open]);
@@ -18,7 +20,7 @@ export default function Nav() {
   return (
     <header className="fixed inset-x-0 top-0 z-50 px-3 pt-3 md:px-6">
       <nav aria-label="Primary" className="relative z-10 mx-auto flex h-16 max-w-[1500px] items-center justify-between rounded-full bg-porcelain/95 pl-6 pr-2 text-ink shadow-[0_8px_30px_-12px_oklch(0.36_0.135_358/0.35)] backdrop-blur">
-        <Link href="/" className="poster text-4xl tracking-[0.06em] text-rose" aria-label="Yuwa Hair World, home">Yuwa</Link>
+        <Link href="/" className="poster text-4xl tracking-[0.06em] text-rose" aria-label={`${site.name}, home`}>{site.short}</Link>
         <ul className="hidden items-center gap-1 lg:flex">
           {links.map((l) => (
             <li key={l.href}>
@@ -34,6 +36,7 @@ export default function Nav() {
           </button>
         </div>
       </nav>
+      {announcement && <p role="note" className="mx-auto mt-2 w-fit max-w-full rounded-3xl bg-butter px-5 py-2 text-center text-sm font-semibold text-ink shadow-md">{announcement}</p>}
       {open && (
         <div id="mobile-menu" className="on-rose fixed inset-0 flex flex-col justify-between gap-6 overflow-y-auto bg-rose px-5 pb-8 pt-28 text-white lg:hidden">
           <ul>

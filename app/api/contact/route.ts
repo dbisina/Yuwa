@@ -1,21 +1,27 @@
 import { NextResponse } from "next/server";
+import { send } from "@/lib/email";
+import { addEnquiry } from "@/lib/store";
 
-// Sends via Resend when RESEND_API_KEY and CONTACT_TO are set. Otherwise it refuses honestly rather than pretending to send.
+// Saved to the CRM inbox; also emailed to the owner when email is switched on.
+const recent = new Map<string, number[]>();
+const tooMany = (ip: string) => {
+  const list = (recent.get(ip) ?? []).filter((t) => t > Date.now() - 600_000);
+  recent.set(ip, [...list, Date.now()]);
+  return list.length >= 5;
+};
+
 export async function POST(req: Request) {
   const b = await req.json().catch(() => null);
   if (!b || typeof b.name !== "string" || typeof b.email !== "string" || typeof b.message !== "string")
     return NextResponse.json({ message: "Please complete every field." }, { status: 400 });
   if (b.company) return NextResponse.json({ message: "Thank you." }); // honeypot
-  if (!/^\S+@\S+\.\S+$/.test(b.email) || b.message.length > 4000 || b.name.length > 200)
+  const name = b.name.trim(), email = b.email.trim(), message = b.message.trim();
+  if (!name || !message || !/^\S+@\S+\.\S+$/.test(email) || email.length > 200 || message.length > 4000 || name.length > 200)
     return NextResponse.json({ message: "Please check your details." }, { status: 400 });
+  if (tooMany(req.headers.get("x-forwarded-for") ?? "local"))
+    return NextResponse.json({ message: "That's a few messages in a row. Please try again later." }, { status: 429 });
 
-  const key = process.env.RESEND_API_KEY, to = process.env.CONTACT_TO;
-  if (!key || !to)
-    return NextResponse.json({ message: "Messaging is not switched on yet. Please book a free consultation instead." }, { status: 503 });
-
-  const r = await fetch("https://api.resend.com/emails", {
-    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: process.env.CONTACT_FROM ?? "Yuwa Website <onboarding@resend.dev>", to, reply_to: b.email, subject: `Website enquiry from ${b.name}`, text: b.message }),
-  });
-  return r.ok ? NextResponse.json({ message: "Thank you. We will be in touch soon." }) : NextResponse.json({ message: "We could not send that. Please try again shortly." }, { status: 502 });
+  addEnquiry({ name, email, message });
+  await send(process.env.CONTACT_TO ?? "", `Website enquiry from ${name}`, message, email);
+  return NextResponse.json({ message: "Thank you. We will be in touch soon." });
 }

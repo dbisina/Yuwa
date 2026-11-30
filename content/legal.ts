@@ -1,13 +1,12 @@
 // Terms and privacy text, shown on the website and in the app.
 // DRAFT: needs Yuwa's legal name, ABN and contact details, and review by someone qualified in Australian law.
-// When it changes, bump `policy.version`.
-import { policy } from "./policy";
+// These are the starting words; the owner edits them in the CRM. {fee}, {hours} and {reschedules} are filled in from settings.
 
 export type LegalDoc = { title: string; intro: string; sections: { heading: string; body: string[] }[] };
 
 export const legalIsDraft = true;
-const fee = `$${policy.bookingFee}`;
-const notice = `${policy.freeChangeHours} hours`;
+const fee = "${fee}";
+const notice = "{hours} hours";
 
 export const terms: LegalDoc = {
   title: "Terms & Conditions",
@@ -20,6 +19,7 @@ export const terms: LegalDoc = {
     ] },
     { heading: "Prices and payment", body: [
       "The booking fee comes off the price of your service. The balance is paid to Yuwa for your appointment.",
+      "Where offered, you can instead pay the full listed price online when you book.",
       "Prices shown are the listed prices for each option. Services marked \"At booking\" are priced by Yuwa. Final price is confirmed by Yuwa.",
       "A 15% surcharge applies to appointments on public holidays.",
       "Card payments are processed by Stripe. We do not see or store your card number.",
@@ -27,15 +27,16 @@ export const terms: LegalDoc = {
     { heading: "Cancelling", body: [
       `If you cancel ${notice} or more before your appointment, we refund the booking fee to the card you paid with.`,
       `If you cancel less than ${notice} before, or do not attend, we keep the ${fee} booking fee as a cancellation fee.`,
+      `If you paid the full price online, we refund it all when you cancel ${notice} or more before. Later, or if you do not attend, we keep only the ${fee} fee and refund the rest.`,
       `An appointment booked less than ${notice} ahead is already inside this window, so its fee is not refundable if you cancel.`,
       "Refunds are sent when you cancel. Your bank decides how long they take to appear.",
     ] },
     { heading: "Rescheduling", body: [
-      `You can move a booking online ${policy.onlineReschedules === 1 ? "once" : `${policy.onlineReschedules} times`}, ${notice} or more before it starts. Your booking fee moves with it.`,
+      `You can move a booking online {reschedules}, ${notice} or more before it starts. Anything you have paid moves with it.`,
       "For any other change, contact Yuwa.",
     ] },
     { heading: "If Yuwa cancels or moves your appointment", body: [
-      "If we cancel, you can choose a new time or receive a full refund of the booking fee.",
+      "If we cancel, you can choose a new time or receive a full refund of what you paid.",
     ] },
     { heading: "Preparing for your appointment", body: [
       "Each service lists how to prepare, such as hair length, washing and blow-drying. Please follow it so there is enough time for your style.",
@@ -57,11 +58,12 @@ export const privacy: LegalDoc = {
   sections: [
     { heading: "What we collect", body: [
       "Booking details: your name, email, mobile number, chosen service and time, extension colour and any notes you write. Notes may include health information, such as an allergy, if you choose to tell us.",
-      "Payment records: the booking fee amount, whether it was paid or refunded, and the payment reference from Stripe. Stripe collects your card details directly; we do not receive your card number.",
+      "Payment records: the amounts you paid or were refunded, how you paid, and the payment reference from Stripe. Stripe collects your card details directly; we do not receive your card number.",
+      "Studio records: our staff may keep appointment history and notes that help with your service.",
       "Messages you send through the contact form.",
     ] },
     { heading: "Why we use it", body: [
-      "To book, confirm, change and cancel appointments, take and refund the booking fee, prepare for your service, answer you, and meet our record-keeping obligations.",
+      "To book, confirm, change and cancel appointments, take and refund payments, prepare for your service, answer you, and meet our record-keeping obligations.",
       "We do not sell your information, and we do not use it for marketing unless you ask us to.",
     ] },
     { heading: "Who helps us", body: [

@@ -110,8 +110,8 @@ export const startingPrice = (c: Collection) => {
   const ps = c.variants.map((v) => v.price).filter((p): p is number => p !== null && p > 0);
   return ps.length ? Math.min(...ps) : null;
 };
-export const bySlug = (s: string) => collections.find((c) => c.slug === s);
-export const findVariant = (id: number) => {
-  for (const c of collections) { const v = c.variants.find((x) => x.id === id); if (v) return { ...v, collection: c }; }
+export const bySlug = (list: Collection[], s: string) => list.find((c) => c.slug === s);
+export const findVariant = <C extends Collection>(list: C[], id: number) => {
+  for (const c of list) { const v = c.variants.find((x) => x.id === id); if (v) return { ...v, collection: c }; }
   return null;
 };

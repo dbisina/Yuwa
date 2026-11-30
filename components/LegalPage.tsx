@@ -1,15 +1,18 @@
 import Link from "next/link";
 import PageHead from "./PageHead";
-import { legalIsDraft, type LegalDoc } from "@/content/legal";
-import { policy } from "@/content/policy";
+import type { LegalDoc } from "@/content/legal";
+import { getContent } from "@/lib/content";
 
-export default function LegalPage({ doc, other }: { doc: LegalDoc; other: { href: string; label: string } }) {
+export default function LegalPage({ which }: { which: "terms" | "privacy" }) {
+  const { legal } = getContent();
+  const doc: LegalDoc = legal[which];
+  const other = which === "terms" ? { href: "/privacy", label: "Privacy policy" } : { href: "/terms", label: "Terms & conditions" };
   return (
     <>
       <PageHead kicker="The fine print" title={doc.title}><p>{doc.intro}</p></PageHead>
       <div className="mx-auto max-w-3xl px-5 pt-14">
-        {legalIsDraft && <p role="note" className="rounded-3xl bg-butter px-5 py-4 text-sm font-semibold">Draft. Yuwa&apos;s legal business details and a legal review are still to come.</p>}
-        <p className="label mt-6 text-muted">Version {policy.version}</p>
+        {legal.draft && <p role="note" className="rounded-3xl bg-butter px-5 py-4 text-sm font-semibold">Draft. Yuwa&apos;s legal business details and a legal review are still to come.</p>}
+        <p className="label mt-6 text-muted">Version {legal.version}</p>
         {doc.sections.map((s) => (
           <section key={s.heading} className="mt-10 border-t hair pt-6">
             <h2 className="display text-3xl">{s.heading}</h2>

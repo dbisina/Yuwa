@@ -1,51 +1,95 @@
-# Yuwa Hair World - website (DeusX)
+# Yuwa Hair World - website, booking system and CRM (DeusX)
 
-Next.js 16 · TypeScript · Tailwind 4 · Framer Motion · Lenis.
+Next.js 16 · TypeScript · Tailwind 4 · Framer Motion · Lenis · SQLite (built into Node). **Needs Node 24 or newer.**
 
 ```
-npm run dev     # http://localhost:3000
+npm run dev        # http://localhost:3000, CRM at /admin
 npm run build
+npm start
+npm test           # booking, payment and CRM tests against a stand-in Stripe
+npm run typecheck
 ```
 
-## Our own booking system
-- `/book` is the full flow: service, live availability calendar, details, confirmation. `/book?service=ID` preselects a service (every "Book" button uses this).
-- Rules live in `content/booking.ts`: weekly hours, slot step, minimum notice, horizon, days off, number of chairs.
-  **The hours there are placeholders (Mon-Sat 9-5). Set Yuwa's real hours and flip `hoursAreConfirmed`.**
-- Fees live in `content/policy.ts`: $30 booking fee, refunded if cancelled 48 hours or more before, one online reschedule.
-  Terms and privacy text: `content/legal.ts` (**draft**: add legal name, ABN, contacts; get a legal review; set `legalIsDraft = false`).
-- API: `GET /api/availability?service=ID`, `POST /api/bookings`, `GET|POST /api/manage/REF` (header `x-booking-token`).
-- Customers manage a booking at `/manage/REF?t=KEY` (shown after booking and emailed when email is on).
-- Storage: `data/bookings.json` via `lib/store.ts`. Fine on a single Node server. On serverless hosting, swap that one file for a database.
-- Owner view: `/admin` (noindex). Set `ADMIN_TOKEN`. Cancel with refund, cancel keeping the fee (no-show), retry a failed refund.
-- Email: set `RESEND_API_KEY`, `CONTACT_TO` (owner) and optionally `CONTACT_FROM`.
+## One system for website, app and studio
+The website serves the public pages, the booking API the customer app (`../Yuwa-app`) uses, the CRM at `/admin`, and the
+staff phone app (`../Yuwa-studio`).
+Everything is stored in the **data folder** (`data/`, or `YUWA_DATA_DIR`): `yuwa.db` plus `uploads/`.
+It is git-ignored. **Back it up**: it holds bookings, clients, payments, staff logins, edits and photos.
 
-### Payments (Stripe)
+## First sign-in
+1. Start the site and open `/admin`.
+2. The setup key is in `data/setup-key.txt` (or is `ADMIN_TOKEN` if you set that; set it in production).
+3. Create the owner account. Add stylists under **Team & hours**.
+
+## What the CRM does
+| Screen | Does |
+|---|---|
+| Today | Today's and coming appointments, takings, unmarked visits, failed refunds, launch checklist |
+| Calendar | Seven days, or one day with a column per stylist |
+| Bookings | Search; add phone and walk-in bookings; move, cancel, mark completed or no-show; notes |
+| Clients | History, spend, notes and tags; erase personal details on request |
+| Payments | Online and in-person money, refunds, totals by type and method, spreadsheet download |
+| Team & hours | Accounts, each person's hours and services, days off and studio closures |
+| Website & app | Every page's words and photos, services and prices, lookbook, journal, business details, booking rules and fees, terms |
+| Photos | Upload (resized, location data removed), describe, delete |
+| Messages | Contact form inbox |
+
+**Roles.** Owners can do everything. Stylists see their own appointments and clients, their hours and days off. They can
+record in-person payments only if the owner allows it, and can't refund, edit content or see reports.
+
+Page layouts are fixed; words, photos and lists are editable. Changes show on the website at once and in the app the next
+time it opens. `{fee}`, `{hours}` and `{reschedules}` in any text fill in from the booking rules.
+
+## Booking and money rules
+- A time is offered only when a stylist who does that service is working and free. Before any account exists, the studio
+  counts as one chair on the default hours (**placeholders: Mon-Sat 9-5**).
+- Clients pay the booking fee ($30 by default) or, if switched on, the full price.
+- Cancel with enough notice (48 hours): everything paid online is refunded. Later or no-show: only the fee is kept.
+- Each booking keeps the fee and rules it was made under, even if they change later.
+- Studio bookings take no online payment; record what is paid in person on the booking.
+- From the staff app a client can also pay by QR code or link (Stripe Checkout). A booking holding such a payment is
+  cancelled only after it is refunded (or the owner keeps everything), and not online by the client.
+
+## Payments (Stripe)
 | Variable | Purpose |
 |---|---|
 | `STRIPE_SECRET_KEY` | Turns on real card payments. Start with a test key (`sk_test_...`). |
 | `STRIPE_WEBHOOK_SECRET` | From a Stripe webhook to `/api/stripe/webhook` (`checkout.session.completed`, `checkout.session.expired`). |
-| `SITE_URL` | The public address, used for payment return links and emails. **Required in production.** |
+| `SITE_URL` | The public address, used for payment return links, emails and sign-in protection. **Required in production.** |
+| `ADMIN_TOKEN` | Setup key for the first owner account. |
+| `YUWA_DATA_DIR` | Where the database and photos live. Point it at the host's persistent disk. |
+| `RESEND_API_KEY`, `CONTACT_TO`, `CONTACT_FROM` | Booking and enquiry emails. |
 
-Put them in `.env.local` (git-ignored). Without a key, local development uses a pretend payment page (`/pay/test`);
-production refuses paid bookings.
+Put them in `.env.local` (git-ignored) or the host's settings. Without a Stripe key, local development uses a pretend
+payment page (`/pay/test`); production refuses paid bookings.
 
-- Not built yet: reminders from the server, public-holiday 15% surcharge calculation (shown as a note), rate limiting
-  (add it at the host before launch), emailing a lost manage link.
+## Hosting
+One Node server with a persistent disk (Railway, Render, a VPS): `npm ci && npm run build && npm start`, with HTTPS in
+front. Serverless hosts such as Vercel will **not** work as is, because the database and photos are files. Run one copy.
 
-## Editing content
-| File | What it controls |
+## Public API (used by the app)
+`GET /api/content`, `GET /api/availability?service=ID`, `POST /api/bookings`, `GET|POST /api/manage/REF`
+(header `x-booking-token`). Staff API: `/api/crm/...` (`lib/crm.ts`): cookie sign-in for the web, or header `x-yuwa-app: studio` with
+`Authorization: Bearer <key>` for the phone app.
+
+## Code map
+| Path | Holds |
 |---|---|
-| `content/site.ts` | Address, phone, email, socials, map |
-| `content/services.ts` | Services, prices, durations, prep/aftercare |
-| `content/booking.ts` | Opening hours and booking rules |
-| `content/work.ts`, `content/images.ts` | Portfolio and image credits |
-| `content/story.ts` | Story chapters and planned app features (confirm with owner) |
-| `content/journal.ts` | Articles (`draft: false` to index) |
+| `content/model.ts` | Every editable document and its starting value (the other `content/` files feed it) |
+| `content/schema.ts` | The editor's fields and the server's checks |
+| `lib/booking-core.ts`, `lib/bookings.ts`, `lib/payments.ts` | Availability, booking lifecycle, Stripe |
+| `lib/db.ts`, `lib/store.ts`, `lib/staff.ts`, `lib/auth.ts`, `lib/media.ts` | Storage, team, sign-in, photos |
+| `app/(site)`, `app/admin`, `components/crm` | Public pages, CRM screens |
 
-Service data was copied from the previous booking page on 2026-11-24; confirm prices before launch.
+## Not built yet
+Server-sent reminders, automatic public-holiday 15% surcharge (shown as a note), request limits on public booking
+(add at the host), a "forgot password" email (the owner resets passwords; if the only owner is locked out, a developer
+must reset it in the database), automatic backups, emailing a lost manage link.
 
 ## Imagery
-All photos (`public/ref/` plus the hotlinked `images.unsplash.com` entries in `content/images.ts`) are **Unsplash reference images, not Yuwa's work** (credited on `/work`). Replace with real photography: put files in `public/work/`, update `content/work.ts` / `content/images.ts`, remove the credits.
+Photos in `public/ref/` and the linked Unsplash entries are **reference images, not Yuwa's work** (credited on `/work`).
+Upload real photography in the CRM and choose it on each page; credits and "reference photo" notes disappear as they go.
 
 ## Still needed from the owner
-Studio address, phone, email, real opening hours, socials, domain, founder story/team, aftercare copy, genuine testimonials (section hidden until they exist), and bridal confirmation (no page until confirmed).
+Stripe account, studio address, phone, email, real opening hours, socials, domain, legal business name and ABN, a legal
+review of the terms, founder story and photo, aftercare copy.

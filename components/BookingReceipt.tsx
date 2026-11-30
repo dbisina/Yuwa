@@ -1,5 +1,7 @@
-import { feeFor, policy } from "@/content/policy";
-import { fmtDuration, fmtPrice, type findVariant } from "@/content/services";
+"use client";
+import { useContent } from "./Content";
+import { feeFor } from "@/content/model";
+import { fmtDuration, fmtPrice } from "@/content/services";
 import type { PaymentStatus } from "@/lib/booking-core";
 import BookingArt from "./BookingArt";
 import Logo from "./Logo";
@@ -25,14 +27,24 @@ const feeNote: Record<PaymentStatus, string> = {
   none: "Not charged", due: "Due now", paid: "Paid", refunded: "Refunded", kept: "Kept as cancellation fee", refund_failed: "Refund pending",
 };
 
-type Props = { variant: ReturnType<typeof findVariant>; when: string; reference?: string; payment?: PaymentStatus; heading?: string };
+export type ReceiptItem = { name: string; mins: number; price: number | null; slug: string; collection: string };
+/** What a taken booking has actually been charged, as opposed to what today's price list says. */
+export type ReceiptMoney = { fee: number; charge: number; refunded: number; payment: PaymentStatus };
+type Props = { item: ReceiptItem | null; when: string; reference?: string; money?: ReceiptMoney; payFull?: boolean; heading?: string };
 
 /** The booking summary, printed as a till slip. */
-export default function BookingReceipt({ variant: v, when, reference, payment = "due", heading = "Your booking" }: Props) {
-  const fee = v ? feeFor(v.price) : 0;
+export default function BookingReceipt({ item: v, when, reference, money, payFull, heading = "Your booking" }: Props) {
+  const { settings, book } = useContent();
+  const fee = money ? money.fee : v ? feeFor(v.price, settings.bookingFee) : 0;
+  const charge = money ? money.charge : payFull && v?.price ? v.price : fee;
+  const full = charge > fee;
+  const status = money?.payment ?? "due";
+  const price = v?.price ?? null;
+  // Before payment "Pay later" is what will be left after paying online; afterwards, what is still owed.
+  const later = price === null ? null : price - (money ? (status === "paid" || status === "due" ? charge - money.refunded : fee) : charge);
   return (
     <div className="relative md:top-28 md:[@media(min-height:820px)]:sticky">
-      <BookingArt kind={v?.collection.slug === "makeup" ? "makeup" : "braid"} className="absolute -top-10 right-2 z-10 size-28 md:-right-5" />
+      <BookingArt kind={v?.slug === "makeup" ? "makeup" : "braid"} className="absolute -top-10 right-2 z-10 size-28 md:-right-5" />
       <div className="drop-shadow-[0_18px_24px_oklch(0.36_0.135_358/0.18)]">
         <div className="receipt tone-blush px-6 pb-7 pt-7">
           <Logo />
@@ -41,7 +53,7 @@ export default function BookingReceipt({ variant: v, when, reference, payment = 
           {v ? (
             <>
               <p className="display text-3xl">{v.name}</p>
-              <p className="mt-1 text-sm text-muted">{v.collection.title}</p>
+              <p className="mt-1 text-sm text-muted">{v.collection}</p>
               <dl className="mt-5 space-y-3 text-sm">
                 <Line label="Duration" value={fmtDuration(v.mins)} />
                 <Line label="When" value={when} />
@@ -52,22 +64,23 @@ export default function BookingReceipt({ variant: v, when, reference, payment = 
                 <dt className="poster text-3xl">Price</dt>
                 <dd className={`display text-rose ${v.price ? "text-4xl" : "text-2xl"}`}>{fmtPrice(v.price)}</dd>
               </dl>
-              {fee > 0 ? (
+              {charge > 0 || fee > 0 ? (
                 <dl className="mt-3 space-y-2 text-sm">
-                  <Line label="Booking fee" value={`$${fee} · ${feeNote[payment]}`} />
-                  <Line label="Pay later" value={v.price === null ? "Set by Yuwa" : `$${v.price - fee}`} />
+                  {full ? <Line label="Paid online" value={`$${charge} · ${status === "kept" ? "Fee kept" : feeNote[status]}`} />
+                    : <Line label="Booking fee" value={`$${fee} · ${feeNote[status]}`} />}
+                  {!!money?.refunded && <Line label="Refunded" value={`$${money.refunded}`} />}
+                  {status !== "refunded" && status !== "kept" && <Line label="Pay later" value={later === null ? "Set by Yuwa" : `$${Math.max(0, later)}`} />}
                 </dl>
-              ) : <p className="mt-1 text-right text-xs font-semibold">No booking fee</p>}
+              ) : <p className="mt-1 text-right text-xs font-semibold">Nothing to pay online</p>}
               <Rule />
               <p className="text-center text-xs text-muted">
-                {fee > 0 && `Fee refunded if you cancel ${policy.freeChangeHours} hours or more before. `}
-                A 15% surcharge applies on public holidays. Final price is confirmed by Yuwa.
+                {fee > 0 && `Cancel ${settings.freeChangeHours} hours or more before for a refund. `}{book.receiptNote}
               </p>
             </>
           ) : <p className="text-sm text-muted">Choose a service to begin. Not sure? Start with the free 15-minute consultation.</p>}
           <Rule />
           <Barcode />
-          <p className="display mt-3 text-center text-xl"><em>See you in the chair</em></p>
+          <p className="display mt-3 text-center text-xl"><em>{book.signoff}</em></p>
         </div>
       </div>
     </div>

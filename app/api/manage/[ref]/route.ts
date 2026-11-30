@@ -1,7 +1,10 @@
 // Customer self-service for one booking. The secret key travels in the x-booking-token header.
 import { NextResponse } from "next/server";
-import { daysFor, isDate, nowLocal } from "@/lib/booking-core";
+import { findVariant } from "@/content/services";
+import { daysFor, isDate, isTime, nowLocal } from "@/lib/booking-core";
 import { cancel, findOwned, publicView, releaseStale, reschedule, settle, siteOrigin } from "@/lib/bookings";
+import { getContent } from "@/lib/content";
+import { diary } from "@/lib/staff";
 import { listBookings } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -18,11 +21,12 @@ export async function GET(req: Request, ctx: Ctx) {
   await settle(b, origin);
   await releaseStale(origin);
   b = (await owned(req, ctx))!;
-  const view = publicView(b);
+  const view = { ...publicView(b), mins: b.mins };
   if (!new URL(req.url).searchParams.has("slots") || !view.canReschedule) return json({ booking: view });
+  const { services, settings } = getContent();
+  const slug = b.service ?? findVariant(services.collections, b.serviceId)?.collection.slug ?? "";
   const others = (await listBookings()).filter((x) => x.ref !== b.ref);
-  const now = nowLocal();
-  const days = daysFor(b.mins, others, now);
+  const days = daysFor(diary(settings), b.mins, slug, others, nowLocal());
   if (days[b.date]) days[b.date] = days[b.date].filter((t) => t !== b.time);
   if (days[b.date]?.length === 0) delete days[b.date];
   return json({ booking: view, days });
@@ -36,14 +40,14 @@ export async function POST(req: Request, ctx: Ctx) {
   await settle(b, origin);
 
   if (body?.action === "cancel") {
-    const r = await cancel(b.ref, "customer", { expectRefund: body.expectRefund === true });
-    return r.ok ? json({ booking: publicView(r.booking) }) : json({ message: r.message }, r.status);
+    const r = await cancel(b.ref, "customer", { expectAmount: Number(body.expectAmount) });
+    return r.ok ? json({ booking: { ...publicView(r.booking), mins: r.booking.mins } }) : json({ message: r.message }, r.status);
   }
   if (body?.action === "reschedule") {
-    if (!isDate(body.date) || !/^\d{2}:\d{2}$/.test(body.time ?? "")) return json({ message: "Please choose a date and time." }, 400);
+    if (!isDate(body.date) || !isTime(body.time)) return json({ message: "Please choose a date and time." }, 400);
     await releaseStale(origin);
     const r = await reschedule(b.ref, body.date, body.time, origin);
-    return r.ok ? json({ booking: publicView(r.booking) }) : json({ message: r.message }, r.status);
+    return r.ok ? json({ booking: { ...publicView(r.booking), mins: r.booking.mins } }) : json({ message: r.message }, r.status);
   }
   return json({ message: "Unknown action." }, 400);
 }

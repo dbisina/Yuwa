@@ -3,19 +3,20 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import BookingReceipt from "./BookingReceipt";
+import { useContent } from "./Content";
 import SlotPicker from "./SlotPicker";
-import { policy } from "@/content/policy";
 import { findVariant } from "@/content/services";
 import type { publicView } from "@/lib/bookings";
 import { prettyDate, t12 } from "@/lib/format";
 
-type View = ReturnType<typeof publicView>;
+type View = ReturnType<typeof publicView> & { mins: number };
 
 const headings: Record<View["status"], [string, string]> = {
   pending: ["Almost", "yours."], confirmed: ["See you", "soon."], cancelled: ["Booking", "cancelled."], expired: ["Time", "released."],
 };
 
 export default function ManageBooking({ bookingRef, token, returned }: { bookingRef: string; token: string; returned: boolean }) {
+  const { services: { collections } } = useContent();
   const [b, setB] = useState<View | null>(null);
   const [days, setDays] = useState<Record<string, string[]> | null>(null);
   const [mode, setMode] = useState<"view" | "move" | "cancel">("view");
@@ -64,6 +65,13 @@ export default function ManageBooking({ bookingRef, token, returned }: { booking
   const [a, z] = headings[b.status];
   const solid = "label press inline-flex min-h-12 items-center justify-center rounded-full bg-rose px-7 text-white hover:bg-ink disabled:opacity-50";
   const ghost = "label press inline-flex min-h-12 items-center justify-center rounded-full border-2 border-ink px-6 hover:bg-ink hover:text-porcelain disabled:opacity-50";
+  // The option may since have been renamed or removed; the booking keeps what was agreed.
+  const v = findVariant(collections, b.serviceId);
+  const item = {
+    name: v?.name ?? b.serviceName.split(": ").slice(1).join(": "), mins: b.mins, price: b.price,
+    slug: v?.collection.slug ?? "", collection: v?.collection.title ?? b.serviceName.split(": ")[0],
+  };
+  const kept = b.charge - b.refunded;
 
   return (
     <div className="grid gap-16 md:grid-cols-12">
@@ -75,10 +83,10 @@ export default function ManageBooking({ bookingRef, token, returned }: { booking
           <div className="mt-8 space-y-6">
             {b.status === "pending" && (
               <>
-                <p className="max-w-lg">{waiting ? "Checking your payment…" : `Your time is held for a short while. Pay the $${b.fee} booking fee to confirm it.`}</p>
+                <p className="max-w-lg">{waiting ? "Checking your payment…" : `Your time is held for a short while. Pay $${b.charge} to confirm it.`}</p>
                 <div className="flex flex-wrap gap-3">
-                  {b.checkoutUrl && <a href={b.checkoutUrl} className={solid}>Pay ${b.fee} &amp; confirm</a>}
-                  <button disabled={busy} onClick={() => act({ action: "cancel", expectRefund: false }, "Your held time has been released. Nothing was charged.")} className={ghost}>Release this time</button>
+                  {b.checkoutUrl && <a href={b.checkoutUrl} className={solid}>Pay ${b.charge} &amp; confirm</a>}
+                  <button disabled={busy} onClick={() => act({ action: "cancel", expectAmount: 0 }, "Your held time has been released. Nothing was charged.")} className={ghost}>Release this time</button>
                 </div>
               </>
             )}
@@ -95,16 +103,16 @@ export default function ManageBooking({ bookingRef, token, returned }: { booking
                     else window.prompt("Copy your private link", link);
                   }} className="label link-u min-h-12 px-2">{copied ? "Link copied" : "Copy private link"}</button>
                 </div>
-                {!b.canReschedule && b.canCancel && <p className="text-sm text-muted">Online rescheduling is available once, {policy.freeChangeHours} hours or more before. <Link href="/contact" className="underline">Contact Yuwa</Link> for other changes.</p>}
+                {!b.canReschedule && b.canCancel && <p className="text-sm text-muted">Online rescheduling needs {b.changeHours} hours&apos; notice and has a limit. <Link href="/contact" className="underline">Contact Yuwa</Link> for other changes.</p>}
               </>
             )}
             {(b.status === "cancelled" || b.status === "expired") && (
               <>
                 <p className="max-w-lg">
-                  {b.payment === "refunded" ? `Your $${b.fee} booking fee has been refunded. Your bank decides how soon it appears.`
-                    : b.payment === "kept" ? `The $${b.fee} booking fee was kept as the cancellation fee.`
-                    : b.payment === "refund_failed" ? `Your $${b.fee} refund hasn't gone through yet. Yuwa will follow up.`
-                    : b.status === "expired" ? "The booking fee wasn't paid in time, so the slot was released." : "Nothing was charged."}
+                  {b.payment === "refunded" ? `$${b.refunded} has been refunded. Your bank decides how soon it appears.`
+                    : b.payment === "kept" ? `$${kept} was kept as the cancellation fee.${b.refunded ? ` $${b.refunded} has been refunded.` : ""}`
+                    : b.payment === "refund_failed" ? "Your refund hasn't gone through yet. Yuwa will follow up."
+                    : b.status === "expired" ? "The payment wasn't made in time, so the slot was released." : "Nothing was charged online."}
                 </p>
                 <Link href={`/book?service=${b.serviceId}`} className={solid}>Book again</Link>
               </>
@@ -116,12 +124,13 @@ export default function ManageBooking({ bookingRef, token, returned }: { booking
           <div role="group" aria-label="Confirm cancellation" className="mt-8 rounded-[2rem] bg-blush p-7">
             <h3 className="poster text-5xl">Cancel this booking?</h3>
             <p className="mt-3 max-w-md font-semibold">
-              {b.refundIfCancel ? `Your $${b.fee} booking fee will be refunded.`
-                : b.payment === "paid" ? `It is less than ${policy.freeChangeHours} hours away, so the $${b.fee} booking fee will be kept as the cancellation fee.`
-                : "Nothing has been charged."}
+              {b.payment !== "paid" ? "Nothing has been charged online."
+                : b.refundAmount === 0 ? `It is less than ${b.changeHours} hours away, so $${kept} will be kept as the cancellation fee.`
+                : b.refundAmount >= kept ? `$${b.refundAmount} will be refunded.`
+                : `It is less than ${b.changeHours} hours away: $${kept - b.refundAmount} is kept as the cancellation fee and $${b.refundAmount} is refunded.`}
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <button disabled={busy} onClick={() => act({ action: "cancel", expectRefund: b.refundIfCancel }, "Your booking is cancelled.")} className={solid}>{busy ? "Cancelling…" : "Yes, cancel"}</button>
+              <button disabled={busy} onClick={() => act({ action: "cancel", expectAmount: b.refundAmount }, "Your booking is cancelled.")} className={solid}>{busy ? "Cancelling…" : "Yes, cancel"}</button>
               <button disabled={busy} onClick={() => setMode("view")} className={ghost}>Keep booking</button>
             </div>
           </div>
@@ -130,8 +139,8 @@ export default function ManageBooking({ bookingRef, token, returned }: { booking
         {mode === "move" && (
           <div className="mt-8">
             <button onClick={() => setMode("view")} className="label link-u mb-8 pb-1">← Keep current time</button>
-            <p className="mb-6 text-sm">You can reschedule online once. Your booking fee moves with you.
-              {b.payment === "paid" && <strong className="block">If the new time is less than {policy.freeChangeHours} hours away, the fee can no longer be refunded.</strong>}</p>
+            <p className="mb-6 text-sm">Anything you have paid moves with you.
+              {b.payment === "paid" && <strong className="block">If the new time is less than {b.changeHours} hours away, the fee can no longer be refunded.</strong>}</p>
             {!days ? <p className="text-muted">Loading available times…</p>
               : Object.keys(days).length === 0 ? <p>No other times are open online. Please contact Yuwa.</p>
               : <SlotPicker days={days} date={date} time={time} onDate={(d) => { setDate(d); setTime(null); }} onTime={setTime} />}
@@ -144,7 +153,8 @@ export default function ManageBooking({ bookingRef, token, returned }: { booking
         )}
       </div>
       <aside className="md:col-span-4 md:col-start-9" aria-label="Booking receipt">
-        <BookingReceipt variant={findVariant(b.serviceId)} when={`${prettyDate(b.date)}, ${t12(b.time)}`} reference={b.ref} payment={b.payment}
+        <BookingReceipt item={item} when={`${prettyDate(b.date)}, ${t12(b.time)}`} reference={b.ref}
+          money={{ fee: b.fee, charge: b.charge, refunded: b.refunded, payment: b.payment }}
           heading={b.status === "confirmed" ? "Booked" : b.status === "pending" ? "Awaiting payment" : "Not booked"} />
       </aside>
     </div>

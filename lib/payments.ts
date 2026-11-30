@@ -1,9 +1,9 @@
-// Booking-fee payments through Stripe Checkout (REST API, no SDK).
+// Online payments through Stripe Checkout (REST API, no SDK).
 // Modes: "stripe" when STRIPE_SECRET_KEY is set; "test" (a pretend pay page) in local development without a key;
 // "off" in production without a key, so nobody can confirm a paid booking for free.
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { policy } from "@/content/policy";
-import type { Booking } from "./booking-core";
+import { chargeOf, type Booking } from "./booking-core";
 
 export const paymentMode = () => (process.env.STRIPE_SECRET_KEY ? "stripe" : process.env.NODE_ENV !== "production" ? "test" : "off");
 
@@ -26,21 +26,22 @@ async function stripe<T>(path: string, body?: Record<string, string>, idempotenc
   return j as T;
 }
 
-type Session = { id: string; url: string | null; status: "open" | "complete" | "expired"; payment_status: string; payment_intent: string | null };
+type Session = { id: string; url: string | null; status: "open" | "complete" | "expired"; payment_status: string; payment_intent: string | null; amount_total?: number };
 
 export async function createCheckout(b: Booking, manageUrl: string): Promise<{ sessionId: string; url: string }> {
   if (paymentMode() === "test") {
     const url = new URL(manageUrl);
     return { sessionId: `test_${b.ref}`, url: `${url.origin}/pay/test?ref=${b.ref}&t=${b.token}` };
   }
+  const full = chargeOf(b) > b.fee;
   const s = await stripe<Session>("checkout/sessions", {
     mode: "payment",
     "payment_method_types[0]": "card", // delayed methods would confirm after the hold has gone
     "line_items[0][quantity]": "1",
     "line_items[0][price_data][currency]": "aud",
-    "line_items[0][price_data][unit_amount]": String(b.fee * 100),
-    "line_items[0][price_data][product_data][name]": `Booking fee: ${b.serviceName}`,
-    "line_items[0][price_data][product_data][description]": `${b.date} ${b.time}. Ref ${b.ref}. Comes off your service price.`,
+    "line_items[0][price_data][unit_amount]": String(Math.round(chargeOf(b) * 100)),
+    "line_items[0][price_data][product_data][name]": `${full ? "Full payment" : "Booking fee"}: ${b.serviceName}`,
+    "line_items[0][price_data][product_data][description]": `${b.date} ${b.time}. Ref ${b.ref}.${full ? "" : " Comes off your service price."}`,
     customer_email: b.email,
     client_reference_id: b.ref,
     "metadata[ref]": b.ref,
@@ -52,11 +53,37 @@ export async function createCheckout(b: Booking, manageUrl: string): Promise<{ s
   return { sessionId: s.id, url: s.url! };
 }
 
+/** A checkout for money the studio asks for in person: the client scans it or opens the link. */
+export async function createBalanceCheckout(b: Booking, cents: number, manageUrl: string): Promise<{ sessionId: string; url: string }> {
+  if (paymentMode() === "test") {
+    const sessionId = `test_link_${b.ref}_${randomBytes(6).toString("hex")}`;
+    return { sessionId, url: `${new URL(manageUrl).origin}/pay/test?ref=${b.ref}&t=${b.token}&r=${sessionId}` };
+  }
+  const s = await stripe<Session>("checkout/sessions", {
+    mode: "payment",
+    "payment_method_types[0]": "card",
+    "line_items[0][quantity]": "1",
+    "line_items[0][price_data][currency]": "aud",
+    "line_items[0][price_data][unit_amount]": String(cents),
+    "line_items[0][price_data][product_data][name]": `Payment: ${b.serviceName}`,
+    "line_items[0][price_data][product_data][description]": `${b.date} ${b.time}. Ref ${b.ref}.`,
+    ...(b.email && { customer_email: b.email }),
+    client_reference_id: b.ref,
+    "metadata[ref]": b.ref,
+    "metadata[kind]": "balance",
+    "payment_intent_data[metadata][ref]": b.ref,
+    success_url: `${manageUrl}&paid=1`,
+    cancel_url: manageUrl,
+    expires_at: String(Math.floor(Date.now() / 1000) + 23 * 3600), // Stripe allows at most a day
+  });
+  return { sessionId: s.id, url: s.url! };
+}
+
 /** Where a checkout stands. In test mode only the pretend pay page can mark it paid. */
-export async function checkoutState(sessionId: string): Promise<{ paid: boolean; paymentIntent?: string }> {
+export async function checkoutState(sessionId: string): Promise<{ paid: boolean; paymentIntent?: string; cents?: number }> {
   if (sessionId.startsWith("test_")) return { paid: false };
   const s = await stripe<Session>(`checkout/sessions/${encodeURIComponent(sessionId)}`);
-  return { paid: s.payment_status === "paid", paymentIntent: s.payment_intent ?? undefined };
+  return { paid: s.payment_status === "paid", paymentIntent: s.payment_intent ?? undefined, cents: s.amount_total };
 }
 
 /** Close an unpaid checkout so it can no longer be paid. Throws if it is already complete. */
@@ -67,11 +94,18 @@ export async function expireCheckout(sessionId: string) {
   catch (e) { if ((await stripe<Session>(path)).status !== "expired") throw e; } // already closed is fine
 }
 
-/** Full refund of the booking fee. `attempt` gives a retry its own idempotency key; Stripe still refuses a double refund. */
-export async function refund(paymentIntent: string, ref: string, attempt = "") {
+/**
+ * Make the total returned to the card equal `targetCents`. Stripe's own list of refunds is checked first, so a
+ * retry after a lost reply can never refund the same money twice.
+ */
+export async function refundTo(paymentIntent: string, ref: string, targetCents: number, attempt = "") {
   if (paymentIntent.startsWith("test_")) return;
-  try { await stripe("refunds", { payment_intent: paymentIntent, "metadata[ref]": ref }, `refund-${ref}${attempt}`); }
-  catch (e) { if ((e as { code?: string }).code !== "charge_already_refunded") throw e; }
+  const list = await stripe<{ data: { amount: number; status: string }[] }>(`refunds?payment_intent=${encodeURIComponent(paymentIntent)}&limit=100`);
+  const done = list.data.filter((r) => r.status !== "failed" && r.status !== "canceled").reduce((n, r) => n + r.amount, 0);
+  if (done >= targetCents) return;
+  try {
+    await stripe("refunds", { payment_intent: paymentIntent, amount: String(targetCents - done), "metadata[ref]": ref }, `refund-${paymentIntent}-${done}-${targetCents}${attempt}`);
+  } catch (e) { if ((e as { code?: string }).code !== "charge_already_refunded") throw e; }
 }
 
 /** Stripe-Signature check: HMAC-SHA256 of "timestamp.body", five minute tolerance. */

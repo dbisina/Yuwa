@@ -1,9 +1,9 @@
 import Image from "next/image";
-import { img } from "@/content/images";
+import type { WorkItem } from "@/content/work";
 
 const Slot = ({ t, on }: { t: string; on?: boolean }) => <span className={`rounded-full px-2 py-1.5 text-center text-[0.65rem] font-bold ${on ? "bg-rose text-white" : "bg-blush"}`}>{t}</span>;
 
-const screens = {
+const screens = (looks: WorkItem[]) => ({
   book: (
     <>
       <p className="poster text-3xl text-rose">Book</p>
@@ -17,8 +17,8 @@ const screens = {
     <>
       <p className="poster text-3xl text-rose">Saved looks</p>
       <div className="grid grid-cols-2 gap-1.5">
-        {[img.honeyBraids, img.headwrap, img.braidBun, img.redGlam].map((p) => (
-          <div key={p.src} className="relative aspect-[3/4] overflow-hidden rounded-xl"><Image src={p.src} alt="" fill sizes="120px" className="object-cover" /></div>
+        {looks.slice(0, 4).map((w) => (
+          <div key={w.id} className="relative aspect-[3/4] overflow-hidden rounded-xl"><Image src={w.image.src} alt="" fill sizes="120px" className="object-cover" /></div>
         ))}
       </div>
     </>
@@ -33,17 +33,17 @@ const screens = {
       ))}
     </>
   ),
-};
+});
 
 const names = { book: "booking", looks: "saved looks", remind: "reminder and prep checklist" };
 
 /** Concept screens for the app in development. Illustrative only. */
-export default function PhoneMock({ screen, className = "" }: { screen: keyof typeof screens; className?: string }) {
+export default function PhoneMock({ screen, looks, className = "" }: { screen: keyof typeof names; looks: WorkItem[]; className?: string }) {
   return (
     <div role="img" aria-label={`Concept preview of the Yuwa app ${names[screen]} screen`} className={`w-[240px] shrink-0 self-start rounded-[2.4rem] bg-ink p-2.5 shadow-[0_30px_60px_-20px_oklch(0.1_0.05_355/0.6)] ring-1 ring-white/20 ${className}`}>
       <div aria-hidden className="flex aspect-[9/18.5] flex-col gap-3 overflow-hidden rounded-[1.9rem] bg-porcelain p-3.5 text-ink">
         <span className="mx-auto h-4 w-16 shrink-0 rounded-full bg-ink" />
-        {screens[screen]}
+        {screens(looks)[screen]}
       </div>
     </div>
   );

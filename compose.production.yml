@@ -48,8 +48,6 @@ services:
     volumes:
       - booking-postgres:/var/lib/postgresql/data
     configs:
-      - source: booking-schema
-        target: /opt/yuwa/001-booking.sql
       - source: initialize-booking
         target: /docker-entrypoint-initdb.d/01-booking.sql
 
@@ -62,12 +60,93 @@ volumes:
   booking-postgres:
 
 configs:
-  booking-schema:
-    file: ./migrations/postgres/001-booking.sql
+  # Inline the immutable 001 migration because Coolify does not expose its build checkout to the Docker host.
   initialize-booking:
     content: |
       BEGIN;
-      \i /opt/yuwa/001-booking.sql
+      CREATE SCHEMA yuwa_booking;
+      SET LOCAL search_path = yuwa_booking, pg_catalog;
+
+      CREATE TABLE bookings (
+        ref text PRIMARY KEY,
+        date text NOT NULL,
+        status text NOT NULL,
+        client_id text,
+        data text NOT NULL
+      );
+      CREATE INDEX bookings_date ON bookings (date);
+      CREATE INDEX bookings_pending ON bookings (status) WHERE status = 'pending';
+
+      CREATE TABLE clients (
+        id text PRIMARY KEY,
+        email text NOT NULL DEFAULT '',
+        phone text NOT NULL DEFAULT '',
+        name text NOT NULL,
+        notes text NOT NULL DEFAULT '',
+        tags text NOT NULL DEFAULT '',
+        created_at text NOT NULL
+      );
+
+      CREATE TABLE payments (
+        id text PRIMARY KEY,
+        ref text NOT NULL,
+        at text NOT NULL,
+        kind text NOT NULL,
+        method text NOT NULL,
+        cents integer NOT NULL,
+        note text NOT NULL DEFAULT '',
+        staff_id text
+      );
+      CREATE INDEX payments_ref ON payments (ref);
+
+      CREATE TABLE staff (
+        id text PRIMARY KEY,
+        email text NOT NULL UNIQUE,
+        password text NOT NULL,
+        data text NOT NULL
+      );
+
+      CREATE TABLE sessions (
+        token text PRIMARY KEY,
+        staff_id text NOT NULL,
+        expires bigint NOT NULL
+      );
+
+      CREATE TABLE time_off (
+        id text PRIMARY KEY,
+        staff_id text,
+        from_date text NOT NULL,
+        to_date text NOT NULL,
+        start_time text,
+        end_time text,
+        reason text NOT NULL DEFAULT ''
+      );
+
+      CREATE TABLE content (
+        key text PRIMARY KEY,
+        data text NOT NULL,
+        updated_at text NOT NULL,
+        updated_by text NOT NULL
+      );
+
+      CREATE TABLE media (
+        id text PRIMARY KEY,
+        file text NOT NULL,
+        width integer NOT NULL,
+        height integer NOT NULL,
+        bytes integer NOT NULL,
+        alt text NOT NULL DEFAULT '',
+        created_at text NOT NULL
+      );
+
+      CREATE TABLE enquiries (
+        id text PRIMARY KEY,
+        at text NOT NULL,
+        name text NOT NULL,
+        email text NOT NULL,
+        message text NOT NULL,
+        handled integer NOT NULL DEFAULT 0
+      );
       \getenv runtime_password YUWA_RUNTIME_PASSWORD
       CREATE ROLE yuwa_runtime LOGIN PASSWORD :'runtime_password';
       GRANT CONNECT ON DATABASE yuwa TO yuwa_runtime;

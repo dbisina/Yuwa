@@ -1,11 +1,11 @@
 // Customer self-service for one booking. The secret key travels in the x-booking-token header.
 import { NextResponse } from "next/server";
 import { findVariant } from "@/content/services";
-import { daysFor, isDate, isTime, nowLocal } from "@/lib/booking-core";
+import { addDays, daysFor, isDate, isTime, nowLocal } from "@/lib/booking-core";
 import { cancel, findOwned, publicView, releaseStale, reschedule, settle, siteOrigin } from "@/lib/bookings";
 import { getContent } from "@/lib/content";
 import { diary } from "@/lib/staff";
-import { listBookings } from "@/lib/store";
+import { bookingsInRange } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ ref: string }> };
@@ -25,8 +25,9 @@ export async function GET(req: Request, ctx: Ctx) {
   if (!new URL(req.url).searchParams.has("slots") || !view.canReschedule) return json({ booking: view });
   const { services, settings } = getContent();
   const slug = b.service ?? findVariant(services.collections, b.serviceId)?.collection.slug ?? "";
-  const others = (await listBookings()).filter((x) => x.ref !== b.ref);
-  const days = daysFor(diary(settings), b.mins, slug, others, nowLocal());
+  const now = nowLocal();
+  const others = bookingsInRange(now.date, addDays(now.date, settings.horizonDays)).filter((x) => x.ref !== b.ref);
+  const days = daysFor(diary(settings), b.mins, slug, others, now);
   if (days[b.date]) days[b.date] = days[b.date].filter((t) => t !== b.time);
   if (days[b.date]?.length === 0) delete days[b.date];
   return json({ booking: view, days });

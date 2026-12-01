@@ -9,7 +9,7 @@ import { getContent } from "./content";
 import { notify } from "./email";
 import { checkoutState, createBalanceCheckout, createCheckout, expireCheckout, paymentMode, refundTo } from "./payments";
 import { diary } from "./staff";
-import { addPayment, digits, getBooking, listBookings, mutate, newRef, newToken } from "./store";
+import { addPayment, digits, getBooking, mutate, newRef, newToken, pendingBookings } from "./store";
 
 /** Public base address for links we hand out. The request's Host is trusted only outside production. */
 export function siteOrigin(req: Request) {
@@ -285,7 +285,8 @@ export async function settle(b: Booking, origin: string) {
 
 /** Release any holds that have run out. Run before reading availability. */
 export async function releaseStale(origin: string) {
-  const stale = (await listBookings()).filter((b) => b.status === "pending" && b.holdUntil && Date.parse(b.holdUntil) < Date.now());
+  const now = Date.now();
+  const stale = pendingBookings().filter((b) => b.holdUntil && Date.parse(b.holdUntil) < now);
   await Promise.all(stale.map((b) => settle(b, origin)));
 }
 

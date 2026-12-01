@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { findVariant } from "@/content/services";
-import { daysFor, nowLocal } from "@/lib/booking-core";
+import { addDays, daysFor, nowLocal } from "@/lib/booking-core";
 import { releaseStale, siteOrigin } from "@/lib/bookings";
 import { getContent } from "@/lib/content";
 import { diary } from "@/lib/staff";
-import { listBookings } from "@/lib/store";
+import { bookingsInRange } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -16,5 +16,6 @@ export async function GET(req: Request) {
   if (!v) return NextResponse.json({ message: "Unknown service." }, { status: 400 });
   await releaseStale(siteOrigin(req));
   const now = nowLocal();
-  return NextResponse.json({ today: now.date, horizon: settings.horizonDays, mins: v.mins, days: daysFor(diary(settings), v.mins, v.collection.slug, await listBookings(), now) });
+  const bookings = bookingsInRange(now.date, addDays(now.date, settings.horizonDays));
+  return NextResponse.json({ today: now.date, horizon: settings.horizonDays, mins: v.mins, days: daysFor(diary(settings), v.mins, v.collection.slug, bookings, now) });
 }

@@ -7,6 +7,8 @@ export const dataDir = () => process.env.YUWA_DATA_DIR || path.join(process.cwd(
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS bookings (ref TEXT PRIMARY KEY, date TEXT NOT NULL, status TEXT NOT NULL, client_id TEXT, data TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS bookings_date ON bookings (date);
+CREATE INDEX IF NOT EXISTS bookings_pending ON bookings (status) WHERE status = 'pending';
 CREATE TABLE IF NOT EXISTS clients (id TEXT PRIMARY KEY, email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS payments (id TEXT PRIMARY KEY, ref TEXT NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL, method TEXT NOT NULL, cents INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '', staff_id TEXT);
 CREATE INDEX IF NOT EXISTS payments_ref ON payments (ref);

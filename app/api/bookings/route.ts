@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   const r = await createBooking({
     serviceId: Number(b.serviceId), date, time, name, email, phone, payFull: b.payFull === true,
     notes: clean(b.notes, 1000), extensionColour: clean(b.extensionColour, 120),
-  }, siteOrigin(req));
+  }, await siteOrigin(req));
   if (!r.ok) return fail(r.message, r.status);
   const { booking } = r;
   return NextResponse.json({ ref: booking.ref, token: booking.token, status: booking.status, fee: booking.fee, charge: booking.charge, checkoutUrl: r.checkoutUrl, emailed: r.emailed });

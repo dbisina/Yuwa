@@ -57,15 +57,15 @@ time it opens. `{fee}`, `{hours}` and `{reschedules}` in any text fill in from t
 | `STRIPE_WEBHOOK_SECRET` | From a Stripe webhook to `/api/stripe/webhook` (`checkout.session.completed`, `checkout.session.expired`). |
 | `SITE_URL` | The public address, used for payment return links, emails and sign-in protection. **Required in production.** |
 | `ADMIN_TOKEN` | Setup key for the first owner account. |
-| `YUWA_DATA_DIR` | Where the database and photos live. Point it at the host's persistent disk. |
+| `YUWA_DATA_DIR` | Persistent directory for photos, the setup key file and the SQLite database when PostgreSQL is disabled. |
+| `YUWA_BOOKING_DATABASE_URL` | Private PostgreSQL connection URL. Without it, the booking service uses its local SQLite database. |
 | `RESEND_API_KEY`, `CONTACT_TO`, `CONTACT_FROM` | Booking and enquiry emails. |
 
 Put them in `.env.local` (git-ignored) or the host's settings. Without a Stripe key, local development uses a pretend
 payment page (`/pay/test`); production refuses paid bookings.
 
 ## Hosting
-One Node server with a persistent disk (Railway, Render, a VPS): `npm ci && npm run build && npm start`, with HTTPS in
-front. Serverless hosts such as Vercel will **not** work as is, because the database and photos are files. Run one copy.
+Run the Node server with HTTPS and a persistent disk for uploads. With SQLite, run one copy.
 
 GitHub Actions verifies and publishes the booking container to
 `ghcr.io/dbisina/yuwa-booking:<commit-sha>`. In Coolify, route HTTPS to port 3000,
@@ -74,7 +74,15 @@ set `SITE_URL` to the public HTTPS origin, and mount a persistent volume at
 Probe `/api/content` before promoting an image. Keep the last healthy image
 SHA so Coolify can redeploy it with the same volume.
 
-### Rehearse the booking PostgreSQL import
+### Prepare the booking PostgreSQL runtime
+
+Give each environment its own database, user and private network destination. Keep the PostgreSQL port
+unpublished. Set `YUWA_BOOKING_DATABASE_URL` only after preparing the schema and access. Use a runtime role
+with schema usage and read/write access to the booking tables. Use a separate operator role for schema creation
+and import. The application uses up to five PostgreSQL connections per process.
+
+For a fresh installation, apply `migrations/postgres/001-booking.sql` with `psql --single-transaction --set ON_ERROR_STOP=1`.
+For an existing SQLite installation, use the importer below to create and verify the schema.
 
 Use an SQLite backup made with SQLite's backup API or `VACUUM INTO`, or a
 consistent snapshot of the stopped service's data volume. Resolve any pending
@@ -85,11 +93,14 @@ snapshot and count its rows. Set `YUWA_BOOKING_IMPORT_DATABASE_URL` in the
 process environment and append `--apply` to import into a fresh PostgreSQL
 database. The command creates the `yuwa_booking` schema, verifies row counts
 and checksums within one transaction, and refuses to overwrite that schema.
-This is a data copy. The booking app still reads SQLite.
+This copies and verifies the data. The runtime switches when the deployment sets `YUWA_BOOKING_DATABASE_URL`.
 
 Before a runtime cutover, quiesce booking writes, reconcile in-flight Stripe
 checkouts, and retain the SQLite snapshot and uploads separately. Once the
 PostgreSQL app accepts writes, reconcile those writes before switching back.
+
+Run `npm test` for SQLite, and rerun it with `YUWA_TEST_BOOKING_POSTGRES_URL` set to a disposable PostgreSQL
+database initialized with the migration. The test suite writes synthetic bookings and mock payment records to that database.
 
 ## Public API (used by the app)
 `GET /api/content`, `GET /api/availability?service=ID`, `POST /api/bookings`, `GET|POST /api/manage/REF`

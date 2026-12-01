@@ -3,4 +3,4 @@ import { NextResponse } from "next/server";
 import { getContent } from "@/lib/content";
 
 export const dynamic = "force-dynamic";
-export const GET = () => NextResponse.json(getContent(), { headers: { "Cache-Control": "no-store" } });
+export const GET = async () => NextResponse.json(await getContent(), { headers: { "Cache-Control": "no-store" } });

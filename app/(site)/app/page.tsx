@@ -6,16 +6,16 @@ import { Reveal } from "@/components/Reveal";
 import { getContent } from "@/lib/content";
 import { meta } from "@/lib/seo";
 
-export function generateMetadata() {
-  const { appPage } = getContent();
+export async function generateMetadata() {
+  const { appPage } = await getContent();
   return meta(appPage.seoTitle, appPage.seoDescription, "/app");
 }
 
 const screens = ["book", "remind", "looks"] as const;
 const tones = ["bg-blush", "bg-pink", "bg-butter", "bg-dusty"];
 
-export default function AppPage() {
-  const { appPage: p, lookbook } = getContent();
+export default async function AppPage() {
+  const { appPage: p, lookbook } = await getContent();
   return (
     <>
       <PageHead kicker={p.kicker} title={<>{p.title.before} <em>{p.title.accent}</em></>}>

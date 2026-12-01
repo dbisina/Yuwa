@@ -17,7 +17,7 @@ export const site: Site = {
   address: null,
   addressNote: "Studio address to be confirmed. Your exact location is shared when you book.",
   phone: null,
-  email: null,
+  email: "yuwahairworld@gmail.com",
   hours: null,
   social: { instagram: null, facebook: null, tiktok: null },
   mapQuery: null,

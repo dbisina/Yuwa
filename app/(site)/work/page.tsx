@@ -5,13 +5,13 @@ import { isReference } from "@/content/model";
 import { getContent } from "@/lib/content";
 import { meta } from "@/lib/seo";
 
-export function generateMetadata() {
-  const { workPage } = getContent();
+export async function generateMetadata() {
+  const { workPage } = await getContent();
   return meta(workPage.seoTitle, workPage.seoDescription, "/work");
 }
 
-export default function Work() {
-  const content = getContent();
+export default async function Work() {
+  const content = await getContent();
   const p = content.workPage;
   // Every reference photo still shown anywhere is credited here.
   const credits = new Map<string, string>();

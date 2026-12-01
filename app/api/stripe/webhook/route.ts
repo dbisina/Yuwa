@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   const link = session?.metadata?.kind === "balance"; // a payment link made by the studio
   if (ref && event.type === "checkout.session.completed" && session.payment_status === "paid") {
     if (link) await recordCardPayment(ref, session.id, session.payment_intent, session.amount_total);
-    else await markPaid(ref, session.payment_intent, siteOrigin(req));
+    else await markPaid(ref, session.payment_intent, await siteOrigin(req));
   }
   if (ref && event.type === "checkout.session.expired")
     await mutate((all) => {

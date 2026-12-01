@@ -12,9 +12,9 @@ import { diary } from "./staff";
 import { addPayment, digits, getBooking, mutate, newRef, newToken, pendingBookings } from "./store";
 
 /** Public base address for links we hand out. The request's Host is trusted only outside production. */
-export function siteOrigin(req: Request) {
+export async function siteOrigin(req: Request) {
   if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/$/, "");
-  if (process.env.NODE_ENV === "production") return getContent().site.url;
+  if (process.env.NODE_ENV === "production") return (await getContent()).site.url;
   return `http://${req.headers.get("host") ?? "localhost:3000"}`;
 }
 export const manageUrl = (origin: string, b: Booking) => `${origin}/manage/${b.ref}?t=${b.token}`;
@@ -28,8 +28,8 @@ export async function findOwned(ref: string, token: string | null) {
 }
 
 /** What the customer is allowed to see. */
-export function publicView(b: Booking) {
-  const options = changeOptions(b, getContent().settings);
+export async function publicView(b: Booking) {
+  const options = changeOptions(b, (await getContent()).settings);
   // Card payments taken by link count as paid online. The studio has to be involved to cancel those.
   const extra = (b.extras ?? []).reduce((n, e) => n + e.cents, 0) / 100;
   const back = (b.extras ?? []).reduce((n, e) => n + e.refunded, 0) / 100;
@@ -60,19 +60,18 @@ export type Created = { ok: true; booking: Booking; checkoutUrl?: string; emaile
 const describe = (c: Content, id: number) => findVariant(c.services.collections, id);
 
 export async function createBooking(input: NewBooking, origin: string): Promise<Created> {
-  const content = getContent();
-  const { settings } = content;
-  const v = describe(content, input.serviceId);
-  if (!v) return no(400, "Please choose a service.");
-  const studio = input.studio;
-  const fee = studio ? 0 : feeFor(v.price, settings.bookingFee);
-  if (input.payFull && !canPayFull(v.price, settings)) return no(400, "Paying in full isn't available for this service.");
-  const charge = studio ? 0 : input.payFull ? v.price! : fee;
-  if (charge > 0 && paymentMode() === "off") return no(503, "Online payment isn't switched on yet. Please contact Yuwa to book.");
-
   await releaseStale(origin);
-  const team = diary(settings);
-  const res = await mutate((all) => {
+  const res = await mutate(async (all) => {
+    const content = await getContent();
+    const { settings } = content;
+    const v = describe(content, input.serviceId);
+    if (!v) return no(400, "Please choose a service.");
+    const studio = input.studio;
+    const fee = studio ? 0 : feeFor(v.price, settings.bookingFee);
+    if (input.payFull && !canPayFull(v.price, settings)) return no(400, "Paying in full isn't available for this service.");
+    const charge = studio ? 0 : input.payFull ? v.price! : fee;
+    if (charge > 0 && paymentMode() === "off") return no(503, "Online payment isn't switched on yet. Please contact Yuwa to book.");
+    const team = await diary(settings);
     // One unpaid hold per customer: starting again drops the previous one.
     // Both email and mobile must match, so knowing someone's email isn't enough to drop their hold.
     const mine = studio ? [] : all.filter((x) => x.status === "pending" && x.email.toLowerCase() === input.email.toLowerCase() && digits(x.phone) === digits(input.phone));
@@ -106,7 +105,7 @@ export async function createBooking(input: NewBooking, origin: string): Promise<
   await Promise.all(res.superseded.map((id) => id && expireCheckout(id).catch(() => {}))); // a late payment is refunded anyway
 
   const link = manageUrl(origin, booking);
-  if (!charge) return { ok: true, booking, emailed: await notify(booking, "confirmed", link) };
+  if (!chargeOf(booking)) return { ok: true, booking, emailed: await notify(booking, "confirmed", link) };
   try {
     const checkout = await createCheckout(booking, link);
     await mutate((all) => { const x = all.find((y) => y.ref === booking.ref)!; x.sessionId = checkout.sessionId; x.checkoutUrl = checkout.url; });
@@ -127,12 +126,12 @@ async function onlineRefund(ref: string, target: number, opts: { attempt?: strin
   const b = (await getBooking(ref))!;
   try { await refundTo(b.paymentIntent!, ref, Math.round(target * 100), opts.attempt); }
   catch (e) { console.error(e); return false; }
-  await mutate((all) => {
+  await mutate(async (all) => {
     const x = all.find((y) => y.ref === ref)!;
     const moved = target - (x.refunded ?? 0);
     if (moved <= 0) return;
     x.refunded = target;
-    addPayment({ ref, kind: "refund", method: method(x), cents: -moved * 100, staffId: opts.staffId, note: opts.note });
+    await addPayment({ ref, kind: "refund", method: method(x), cents: -moved * 100, staffId: opts.staffId, note: opts.note });
   });
   return true;
 }
@@ -150,14 +149,14 @@ async function finishRefund(ref: string, attempt = "", staffId?: string) {
 
 /** Record a successful online payment. Safe to call repeatedly (webhook and page load can both arrive). */
 export async function markPaid(ref: string, paymentIntent: string, origin: string) {
-  const out = await mutate((all) => {
+  const out = await mutate(async (all) => {
     const b = all.find((x) => x.ref === ref);
     // "none" with a charge: cancelled in the instant before the checkout was saved. Money that arrives must still go back.
     if (!b || !(b.payment === "due" || (b.payment === "none" && chargeOf(b) > 0))) return null;
     b.paymentIntent = paymentIntent;
     b.payment = "paid";
     delete b.checkoutUrl;
-    addPayment({ ref, kind: chargeOf(b) > b.fee ? "full" : "fee", method: method(b), cents: chargeOf(b) * 100 });
+    await addPayment({ ref, kind: chargeOf(b) > b.fee ? "full" : "fee", method: method(b), cents: chargeOf(b) * 100 });
     if (b.status === "pending") { b.status = "confirmed"; return { booking: { ...b }, late: false }; }
     b.payment = "refund_failed"; b.refundTarget = chargeOf(b); // paid after we released or cancelled it
     return { booking: { ...b }, late: true };
@@ -192,12 +191,12 @@ export async function retryRefund(ref: string, staffId?: string): Promise<Result
 
 /** Write down a card payment made through a link. Safe to call repeatedly. Money for a dead booking goes back. */
 export async function recordCardPayment(ref: string, sessionId: string, paymentIntent: string, cents: number) {
-  const out = await mutate((all) => {
+  const out = await mutate(async (all) => {
     const b = all.find((x) => x.ref === ref);
     if (!b || b.extras?.some((e) => e.id === sessionId)) return null;
     b.extras = [...(b.extras ?? []), { id: sessionId, paymentIntent, cents, refunded: 0 }];
     if (b.request?.id === sessionId) delete b.request;
-    addPayment({ id: sessionId, ref, kind: "balance", method: sessionId.startsWith("test_") ? "test" : "stripe", cents, note: "Card payment link" });
+    await addPayment({ id: sessionId, ref, kind: "balance", method: sessionId.startsWith("test_") ? "test" : "stripe", cents, note: "Card payment link" });
     return { late: b.status !== "confirmed" };
   });
   if (out?.late) await refundCardPayment(ref, sessionId, cents);
@@ -256,13 +255,13 @@ export async function refundCardPayment(ref: string, id: string, cents: number, 
   const target = extra.refunded + cents;
   try { await refundTo(extra.paymentIntent, ref, target); }
   catch (e) { console.error(e); return no(502, "The refund failed. Check Stripe before trying again."); }
-  return { ok: true, booking: await mutate((all) => {
+  return { ok: true, booking: await mutate(async (all) => {
     const b = all.find((x) => x.ref === ref)!;
     const x = b.extras!.find((e) => e.id === id)!;
     const moved = target - x.refunded;
     if (moved > 0) {
       x.refunded = target;
-      addPayment({ ref, kind: "refund", method: id.startsWith("test_") ? "test" : "stripe", cents: -moved, staffId, note: "Card payment link" });
+      await addPayment({ ref, kind: "refund", method: id.startsWith("test_") ? "test" : "stripe", cents: -moved, staffId, note: "Card payment link" });
     }
     return { ...b };
   }) };
@@ -286,7 +285,7 @@ export async function settle(b: Booking, origin: string) {
 /** Release any holds that have run out. Run before reading availability. */
 export async function releaseStale(origin: string) {
   const now = Date.now();
-  const stale = pendingBookings().filter((b) => b.holdUntil && Date.parse(b.holdUntil) < now);
+  const stale = (await pendingBookings()).filter((b) => b.holdUntil && Date.parse(b.holdUntil) < now);
   await Promise.all(stale.map((b) => settle(b, origin)));
 }
 
@@ -310,8 +309,8 @@ export async function cancel(ref: string, by: "customer" | "studio", opts: { exp
     try { await expireCheckout(current.sessionId); }
     catch { return no(409, "A payment may be going through. Refresh in a moment and try again."); }
   }
-  const { settings } = getContent();
-  const out = await mutate((all) => {
+  const out = await mutate(async (all) => {
+    const { settings } = await getContent();
     const b = all.find((x) => x.ref === ref)!;
     const options = changeOptions(b, settings);
     if (b.status === "cancelled" || b.status === "expired") return no(409, "This booking is already cancelled.");
@@ -367,9 +366,9 @@ export async function setOutcome(ref: string, outcome: "completed" | "no_show" |
 
 /** Move an appointment. Customers need notice and use up a reschedule; the studio can move anything, anyone. */
 export async function reschedule(ref: string, date: string, time: string, origin: string, studio?: { staffId?: string; force?: boolean }): Promise<Result> {
-  const { settings } = getContent();
-  const team = diary(settings);
-  const out = await mutate((all) => {
+  const out = await mutate(async (all) => {
+    const { services, settings } = await getContent();
+    const team = await diary(settings);
     const b = all.find((x) => x.ref === ref);
     if (!b) return no(404, "Booking not found.");
     const options = changeOptions(b, settings);
@@ -379,7 +378,7 @@ export async function reschedule(ref: string, date: string, time: string, origin
     const sameTime = b.date === date && b.time === time;
     if (sameTime && (!studio || !studio.staffId || studio.staffId === b.staffId)) return no(400, "That is the current time.");
     const others = all.filter((x) => x.ref !== ref);
-    const slug = b.service ?? findVariant(getContent().services.collections, b.serviceId)?.collection.slug ?? "";
+    const slug = b.service ?? findVariant(services.collections, b.serviceId)?.collection.slug ?? "";
     const free = freeStaff(team, date, toMins(time), b.mins, slug, others);
     if (studio) {
       const wanted = studio.staffId || b.staffId;

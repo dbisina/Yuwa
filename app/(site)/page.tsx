@@ -12,9 +12,9 @@ import type { WorkItem } from "@/content/work";
 import { getContent } from "@/lib/content";
 import { meta } from "@/lib/seo";
 
-export function generateMetadata() {
-  const { home } = getContent();
-  return { ...meta(home.seoTitle, home.seoDescription, "/"), title: { absolute: home.seoTitle } };
+export async function generateMetadata() {
+  const { home } = await getContent();
+  return { ...await meta(home.seoTitle, home.seoDescription, "/"), title: { absolute: home.seoTitle } };
 }
 
 const cardTones = ["bg-rose text-white", "bg-pink text-ink", "bg-butter text-ink", "bg-blush text-ink", "bg-berry text-porcelain", "bg-dusty text-ink", "bg-ink text-porcelain"];
@@ -38,8 +38,8 @@ const strip = (items: WorkItem[]) => items.map((w) => (
   </Link>
 ));
 
-export default function Home() {
-  const { home: h, services, lookbook, appPage, book } = getContent();
+export default async function Home() {
+  const { home: h, services, lookbook, appPage, book } = await getContent();
   const looks = lookbook.items;
   const rows = [looks.slice(0, 8), looks.length > 8 ? looks.slice(8, 16) : looks.slice(0, 8).reverse()];
   return (

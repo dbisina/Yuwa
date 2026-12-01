@@ -6,13 +6,13 @@ import { fmtDuration, fmtPrice } from "@/content/services";
 import { getContent } from "@/lib/content";
 import { meta } from "@/lib/seo";
 
-export function generateMetadata() {
-  const { servicesPage } = getContent();
+export async function generateMetadata() {
+  const { servicesPage } = await getContent();
   return meta(servicesPage.seoTitle, servicesPage.seoDescription, "/services");
 }
 
-export default function Services() {
-  const { servicesPage: p, services: { collections } } = getContent();
+export default async function Services() {
+  const { servicesPage: p, services: { collections } } = await getContent();
   return (
     <>
     <PageHead kicker={p.kicker} title={<>{p.title.before} <em>{p.title.accent}</em></>}>

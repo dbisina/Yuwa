@@ -67,6 +67,13 @@ payment page (`/pay/test`); production refuses paid bookings.
 One Node server with a persistent disk (Railway, Render, a VPS): `npm ci && npm run build && npm start`, with HTTPS in
 front. Serverless hosts such as Vercel will **not** work as is, because the database and photos are files. Run one copy.
 
+GitHub Actions verifies and publishes the booking container to
+`ghcr.io/dbisina/yuwa-booking:<commit-sha>`. In Coolify, route HTTPS to port 3000,
+set `SITE_URL` to the public HTTPS origin, and mount a persistent volume at
+`/var/lib/yuwa` writable by UID 1000. Use a separate volume for each environment.
+Probe `/api/content` before promoting an image. Keep the last healthy image
+SHA so Coolify can redeploy it with the same volume.
+
 ## Public API (used by the app)
 `GET /api/content`, `GET /api/availability?service=ID`, `POST /api/bookings`, `GET|POST /api/manage/REF`
 (header `x-booking-token`). Staff API: `/api/crm/...` (`lib/crm.ts`): cookie sign-in for the web, or header `x-yuwa-app: studio` with

@@ -1,0 +1,62 @@
+name: Booking service image
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck -- --incremental false
+      - run: npm test
+      - run: docker build -t yuwa-booking:verify .
+      - name: Smoke-test the image
+        run: |
+          docker run --detach --name yuwa-booking --publish 127.0.0.1:3000:3000 \
+            --env SITE_URL=http://127.0.0.1:3000 yuwa-booking:verify
+          trap 'docker logs yuwa-booking; docker stop yuwa-booking' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-all-errors \
+            --retry-delay 1 http://127.0.0.1:3000/api/content --output /dev/null
+      - name: Save verified image
+        if: github.ref == 'refs/heads/main'
+        run: docker save yuwa-booking:verify | gzip > yuwa-booking.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: yuwa-booking
+          path: yuwa-booking.tar.gz
+          retention-days: 1
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: yuwa-booking
+      - name: Publish versioned image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          image="ghcr.io/${REPOSITORY,,}-booking:$GITHUB_SHA"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker load --input yuwa-booking.tar.gz
+          docker tag yuwa-booking:verify "$image"
+          docker push "$image"

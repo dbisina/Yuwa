@@ -1,0 +1,16 @@
+**
+!app
+!app/**
+!components
+!components/**
+!content
+!content/**
+!lib
+!lib/**
+!public
+!public/**
+!next.config.mjs
+!package.json
+!package-lock.json
+!postcss.config.mjs
+!tsconfig.json

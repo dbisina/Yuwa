@@ -74,6 +74,23 @@ set `SITE_URL` to the public HTTPS origin, and mount a persistent volume at
 Probe `/api/content` before promoting an image. Keep the last healthy image
 SHA so Coolify can redeploy it with the same volume.
 
+### Rehearse the booking PostgreSQL import
+
+Use an SQLite backup made with SQLite's backup API or `VACUUM INTO`, or a
+consistent snapshot of the stopped service's data volume. Resolve any pending
+`bookings.json` legacy import on the source before taking the final snapshot.
+
+Run `npm run bookings:import-postgres -- /path/to/yuwa.db` to validate the
+snapshot and count its rows. Set `YUWA_BOOKING_IMPORT_DATABASE_URL` in the
+process environment and append `--apply` to import into a fresh PostgreSQL
+database. The command creates the `yuwa_booking` schema, verifies row counts
+and checksums within one transaction, and refuses to overwrite that schema.
+This is a data copy. The booking app still reads SQLite.
+
+Before a runtime cutover, quiesce booking writes, reconcile in-flight Stripe
+checkouts, and retain the SQLite snapshot and uploads separately. Once the
+PostgreSQL app accepts writes, reconcile those writes before switching back.
+
 ## Public API (used by the app)
 `GET /api/content`, `GET /api/availability?service=ID`, `POST /api/bookings`, `GET|POST /api/manage/REF`
 (header `x-booking-token`). Staff API: `/api/crm/...` (`lib/crm.ts`): cookie sign-in for the web, or header `x-yuwa-app: studio` with

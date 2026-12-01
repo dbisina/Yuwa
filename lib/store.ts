@@ -9,8 +9,13 @@ export const newToken = () => randomBytes(24).toString("base64url");
 export const digits = (p: string) => p.replace(/\D/g, "");
 
 /* ---------- bookings ---------- */
-const readBookings = () => (db().prepare("SELECT data FROM bookings").all() as { data: string }[]).map((r) => JSON.parse(r.data) as Booking);
+const parseBookings = (rows: { data: string }[]) => rows.map((r) => JSON.parse(r.data) as Booking);
+const readBookings = () => parseBookings(db().prepare("SELECT data FROM bookings").all() as { data: string }[]);
 export const listBookings = async () => readBookings();
+export const bookingsInRange = (from: string, to: string) =>
+  parseBookings(db().prepare("SELECT data FROM bookings WHERE date BETWEEN ? AND ?").all(from, to) as { data: string }[]);
+export const pendingBookings = () =>
+  parseBookings(db().prepare("SELECT data FROM bookings WHERE status = 'pending'").all() as { data: string }[]);
 export const getBooking = async (ref: string) => {
   const row = db().prepare("SELECT data FROM bookings WHERE ref = ?").get(ref) as { data: string } | undefined;
   return row ? (JSON.parse(row.data) as Booking) : null;

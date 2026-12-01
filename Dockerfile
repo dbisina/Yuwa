@@ -7,6 +7,7 @@ COPY . .
 RUN npm run build
 
 FROM node:24.22.1-bookworm-slim AS runtime
+LABEL org.opencontainers.image.source="https://github.com/dbisina/Yuwa"
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

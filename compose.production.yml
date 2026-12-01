@@ -1,0 +1,76 @@
+services:
+  api:
+    image: ghcr.io/dbisina/yuwa-booking:${YUWA_BOOKING_IMAGE_TAG:?}
+    restart: unless-stopped
+    cpus: 1.0
+    mem_limit: 768m
+    environment:
+      SITE_URL: https://api.yuwa.desuxlabs.com
+      YUWA_BOOKING_DATABASE_URL: postgresql://yuwa_runtime:${SERVICE_PASSWORD_64_BOOKINGRUNTIME}@postgres:5432/yuwa
+      ADMIN_TOKEN: ${SERVICE_PASSWORD_64_BOOKINGADMIN}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      CONTACT_TO: ${CONTACT_TO:-yuwahairworld@gmail.com}
+      CONTACT_FROM: ${CONTACT_FROM:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/content',{signal:AbortSignal.timeout(3500)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+    expose:
+      - "3000"
+    networks: [default, database]
+    volumes:
+      - booking-uploads:/var/lib/yuwa
+
+  postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    cpus: 0.75
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: yuwa
+      POSTGRES_USER: yuwa_setup
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_64_BOOKINGOWNER}
+      YUWA_RUNTIME_PASSWORD: ${SERVICE_PASSWORD_64_BOOKINGRUNTIME}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "yuwa_setup", "-d", "yuwa"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+      start_period: 10s
+    networks: [database]
+    volumes:
+      - booking-postgres:/var/lib/postgresql/data
+    configs:
+      - source: booking-schema
+        target: /opt/yuwa/001-booking.sql
+      - source: initialize-booking
+        target: /docker-entrypoint-initdb.d/01-booking.sql
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  booking-uploads:
+  booking-postgres:
+
+configs:
+  booking-schema:
+    file: ./migrations/postgres/001-booking.sql
+  initialize-booking:
+    content: |
+      BEGIN;
+      \i /opt/yuwa/001-booking.sql
+      \getenv runtime_password YUWA_RUNTIME_PASSWORD
+      CREATE ROLE yuwa_runtime LOGIN PASSWORD :'runtime_password';
+      GRANT CONNECT ON DATABASE yuwa TO yuwa_runtime;
+      GRANT USAGE ON SCHEMA yuwa_booking TO yuwa_runtime;
+      GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA yuwa_booking TO yuwa_runtime;
+      COMMIT;

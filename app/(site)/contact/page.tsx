@@ -4,13 +4,13 @@ import BookLink from "@/components/BookLink";
 import { getContent } from "@/lib/content";
 import { meta } from "@/lib/seo";
 
-export function generateMetadata() {
-  const { contact } = getContent();
+export async function generateMetadata() {
+  const { contact } = await getContent();
   return meta(contact.seoTitle, contact.seoDescription, "/contact");
 }
 
-export default function Contact() {
-  const { site, contact: p, book } = getContent();
+export default async function Contact() {
+  const { site, contact: p, book } = await getContent();
   const socials = Object.entries(site.social).filter(([, v]) => v) as [string, string][];
   return (
     <>

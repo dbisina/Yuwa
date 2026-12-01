@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   if (tooMany(req.headers.get("x-forwarded-for") ?? "local"))
     return NextResponse.json({ message: "That's a few messages in a row. Please try again later." }, { status: 429 });
 
-  addEnquiry({ name, email, message });
+  await addEnquiry({ name, email, message });
   await send(process.env.CONTACT_TO ?? "", `Website enquiry from ${name}`, message, email);
   return NextResponse.json({ message: "Thank you. We will be in touch soon." });
 }

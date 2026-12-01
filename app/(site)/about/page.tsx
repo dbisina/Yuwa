@@ -6,13 +6,13 @@ import { Mask, Reveal } from "@/components/Reveal";
 import { getContent } from "@/lib/content";
 import { meta } from "@/lib/seo";
 
-export function generateMetadata() {
-  const { about } = getContent();
+export async function generateMetadata() {
+  const { about } = await getContent();
   return meta(about.seoTitle, about.seoDescription, "/about");
 }
 
-export default function About() {
-  const { about: a } = getContent();
+export default async function About() {
+  const { about: a } = await getContent();
   return (
     <>
       <PageHead kicker={a.kicker} title={<>{a.title.before} <em>{a.title.accent}</em></>}>

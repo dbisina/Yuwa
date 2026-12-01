@@ -3,8 +3,8 @@ import { isReference } from "@/content/model";
 import { getContent } from "@/lib/content";
 import BookLink from "./BookLink";
 
-export default function Footer() {
-  const { site, general, lookbook } = getContent();
+export default async function Footer() {
+  const { site, general, lookbook } = await getContent();
   const socials = Object.entries(site.social).filter(([, v]) => v) as [string, string][];
   return (
     <footer className="on-dark mt-24 overflow-hidden rounded-t-[2.5rem] bg-berry text-porcelain md:rounded-t-[4rem]">

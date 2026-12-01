@@ -3,14 +3,14 @@ import BookingFlow from "@/components/BookingFlow";
 import { getContent } from "@/lib/content";
 import { meta } from "@/lib/seo";
 
-export function generateMetadata() {
-  const { book } = getContent();
+export async function generateMetadata() {
+  const { book } = await getContent();
   return meta(book.seoTitle, book.seoDescription, "/book");
 }
 
 export default async function Book({ searchParams }: { searchParams: Promise<{ service?: string }> }) {
   const { service } = await searchParams;
-  const { book: p } = getContent();
+  const { book: p } = await getContent();
   return (
     <>
     <PageHead kicker={p.kicker} title={<>{p.title.before} <em>{p.title.accent}</em></>}>{p.intro && <p>{p.intro}</p>}</PageHead>

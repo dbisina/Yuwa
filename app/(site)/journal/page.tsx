@@ -4,13 +4,13 @@ import Frame from "@/components/Frame";
 import { getContent } from "@/lib/content";
 import { meta } from "@/lib/seo";
 
-export function generateMetadata() {
-  const { journalPage } = getContent();
+export async function generateMetadata() {
+  const { journalPage } = await getContent();
   return meta(journalPage.seoTitle, journalPage.seoDescription, "/journal");
 }
 
-export default function Journal() {
-  const { journalPage: p, journal: { articles } } = getContent();
+export default async function Journal() {
+  const { journalPage: p, journal: { articles } } = await getContent();
   return (
     <>
     <PageHead kicker={p.kicker} title={<>{p.title.before} <em>{p.title.accent}</em></>}>{p.intro && <p>{p.intro}</p>}</PageHead>

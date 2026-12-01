@@ -12,7 +12,7 @@ type Props = { params: Promise<{ slug: string }> };
 const find = (list: Service[], slug: string) => bySlug(list as Collection[], slug) as Service | undefined;
 
 export async function generateMetadata({ params }: Props) {
-  const c = find(getContent().services.collections, (await params).slug);
+  const c = find((await getContent()).services.collections, (await params).slug);
   if (!c) return {};
   const from = startingPrice(c);
   return meta(`${c.title} in Adelaide`, `${c.blurb}${from ? ` From $${from}.` : ""} See durations and book online.`, `/services/${c.slug}`);
@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props) {
 
 export default async function ServicePage({ params }: Props) {
   const { slug } = await params;
-  const { site, services: { collections }, lookbook, servicesPage } = getContent();
+  const { site, services: { collections }, lookbook, servicesPage } = await getContent();
   const c = find(collections, slug);
   if (!c) notFound();
   const related = lookbook.items.filter((w) => w.service === c.slug).slice(0, 3);
@@ -34,7 +34,7 @@ export default async function ServicePage({ params }: Props) {
   return (
     <article className="pt-32">
       <Ld data={serviceLd} />
-      <Ld data={breadcrumbLd([{ name: "Home", path: "/" }, { name: "Services", path: "/services" }, { name: c.title, path: `/services/${c.slug}` }])} />
+      <Ld data={breadcrumbLd(site.url, [{ name: "Home", path: "/" }, { name: "Services", path: "/services" }, { name: c.title, path: `/services/${c.slug}` }])} />
       <div className="mx-auto max-w-[1500px] px-5 md:px-10">
         <nav aria-label="Breadcrumb" className="label text-muted">
           <Link href="/" className="link-u">Home</Link> / <Link href="/services" className="link-u">Services</Link> / <span className="text-ink">{c.title}</span>

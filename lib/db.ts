@@ -1,7 +1,8 @@
-// One SQLite database on the server's disk. Back up the data folder (database + uploads) and you have everything.
-import { DatabaseSync } from "node:sqlite";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
+import { Pool, types, type PoolClient } from "pg";
 
 export const dataDir = () => process.env.YUWA_DATA_DIR || path.join(process.cwd(), "data");
 
@@ -21,9 +22,12 @@ CREATE TABLE IF NOT EXISTS enquiries (id TEXT PRIMARY KEY, at TEXT NOT NULL, nam
 `;
 
 // Kept on globalThis so reloading code in development doesn't open the file again and again.
-const cache = globalThis as unknown as { yuwaDb?: { dir: string; db: DatabaseSync } };
+const cache = globalThis as unknown as {
+  yuwaDb?: { dir: string; db: DatabaseSync };
+  yuwaPg?: { url: string; pool: Pool };
+};
 
-export function db() {
+function sqlite() {
   const dir = dataDir();
   if (cache.yuwaDb?.dir === dir) return cache.yuwaDb.db;
   mkdirSync(dir, { recursive: true });
@@ -35,13 +39,117 @@ export function db() {
   return database;
 }
 
-/** Run a group of changes as one step: all of them are saved, or none. */
-export function tx<T>(work: () => T): T {
-  const d = db();
-  if (d.isTransaction) return work();
-  d.exec("BEGIN IMMEDIATE");
-  try { const result = work(); d.exec("COMMIT"); return result; }
-  catch (e) { d.exec("ROLLBACK"); throw e; }
+function postgres() {
+  const url = process.env.YUWA_BOOKING_DATABASE_URL;
+  if (!url) return null;
+  if (cache.yuwaPg?.url === url) return cache.yuwaPg.pool;
+  const pool = new Pool({
+    connectionString: url,
+    max: 5,
+    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: 10000,
+    allowExitOnIdle: true,
+    statement_timeout: 10000,
+    options: "-c search_path=yuwa_booking,pg_catalog",
+    types: {
+      getTypeParser(oid, format) {
+        if (oid !== types.builtins.INT8 || format === "binary") return types.getTypeParser(oid, format);
+        return (value: string) => {
+          const number = Number(value);
+          if (!Number.isSafeInteger(number)) throw new Error("PostgreSQL integer is outside the safe range");
+          return number;
+        };
+      },
+    },
+  });
+  pool.on("error", () => { console.error("An idle booking database connection failed."); });
+  cache.yuwaPg = { url, pool };
+  return pool;
+}
+
+type Transaction = { active: boolean } & ({ sqlite: DatabaseSync } | { pg: PoolClient });
+const context = new AsyncLocalStorage<Transaction>();
+let sqliteQueue = Promise.resolve();
+
+function withSQLite<T>(work: () => T | Promise<T>) {
+  const result = sqliteQueue.then(work);
+  sqliteQueue = result.then(() => {}, () => {});
+  return result;
+}
+
+function activeTransaction() {
+  const transaction = context.getStore();
+  if (transaction && !transaction.active) throw new Error("Booking database transaction already ended");
+  return transaction;
+}
+
+async function query(sql: string, params: SQLInputValue[], operation: "all" | "run") {
+  const transaction = activeTransaction();
+  const pg = transaction && "pg" in transaction ? transaction.pg : postgres();
+  if (pg) {
+    let index = 0;
+    const statement = sql.replace(/\?/g, () => "$" + ++index);
+    if (index !== params.length) throw new Error("Unexpected PostgreSQL parameter count");
+    return (await pg.query(statement, params)).rows;
+  }
+  const execute = (database: DatabaseSync) => {
+    const statement = database.prepare(sql);
+    if (operation === "all") return statement.all(...params);
+    statement.run(...params);
+    return [];
+  };
+  return transaction && "sqlite" in transaction ? execute(transaction.sqlite) : withSQLite(() => execute(sqlite()));
+}
+
+export function db() {
+  return {
+    prepare(sql: string) {
+      return {
+        all: (...params: SQLInputValue[]) => query(sql, params, "all"),
+        async get(...params: SQLInputValue[]) { return (await query(sql, params, "all"))[0]; },
+        async run(...params: SQLInputValue[]) { await query(sql, params, "run"); },
+      };
+    },
+  };
+}
+
+/** Keep booking, staff and schedule mutations serial across processes. */
+export async function tx<T>(work: () => T | Promise<T>): Promise<T> {
+  if (activeTransaction()) return work();
+  const pool = postgres();
+  if (pool) {
+    const client = await pool.connect();
+    const transaction = { active: true, pg: client };
+    let discard = false;
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(1914057877, 1)");
+      const result = await context.run(transaction, work);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch { discard = true; }
+      throw error;
+    } finally {
+      transaction.active = false;
+      client.release(discard);
+    }
+  }
+  return withSQLite(async () => {
+    const database = sqlite();
+    const transaction = { active: true, sqlite: database };
+    database.exec("BEGIN IMMEDIATE");
+    try {
+      const result = await context.run(transaction, work);
+      database.exec("COMMIT");
+      return result;
+    } catch (error) {
+      database.exec("ROLLBACK");
+      throw error;
+    } finally {
+      transaction.active = false;
+    }
+  });
 }
 
 /** Bookings taken before the database existed lived in data/bookings.json. Bring them over once. */

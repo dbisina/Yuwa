@@ -9,7 +9,7 @@ import { findVariant } from "@/content/services";
 import type { publicView } from "@/lib/bookings";
 import { prettyDate, t12 } from "@/lib/format";
 
-type View = ReturnType<typeof publicView> & { mins: number };
+type View = Awaited<ReturnType<typeof publicView>> & { mins: number };
 
 const headings: Record<View["status"], [string, string]> = {
   pending: ["Almost", "yours."], confirmed: ["See you", "soon."], cancelled: ["Booking", "cancelled."], expired: ["Time", "released."],

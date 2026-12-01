@@ -10,6 +10,10 @@ import { test } from "node:test";
 
 process.env.YUWA_DATA_DIR = mkdtempSync(path.join(tmpdir(), "yuwa-test-"));
 delete process.env.RESEND_API_KEY;
+delete process.env.YUWA_BOOKING_DATABASE_URL;
+if (process.env.YUWA_TEST_BOOKING_POSTGRES_URL) {
+  process.env.YUWA_BOOKING_DATABASE_URL = process.env.YUWA_TEST_BOOKING_POSTGRES_URL;
+};
 
 /* ---------- stand-in Stripe ---------- */
 const sessions: Record<string, any> = {};
@@ -60,7 +64,7 @@ const view = (b: any, q = "", token = b.token) => manage.GET(new Request(`http:/
 const act = (b: any, payload: object) => manage.POST(new Request(`http://x/api/manage/${b.ref}`, { method: "POST", headers: { "x-booking-token": b.token }, body: JSON.stringify(payload) }), ctx(b.ref)).then(body);
 const row = async (ref: string) => (await store.getBooking(ref))!;
 const edit = (ref: string, change: (b: any) => void) => store.mutate((all) => change(all.find((x) => x.ref === ref)));
-const ledger = (ref: string) => store.listPayments(ref).map((e) => e.cents);
+const ledger = async (ref: string) => (await store.listPayments(ref)).map((e) => e.cents);
 const pay = async (ref: string) => Object.assign(sessions[(await row(ref)).sessionId!], { status: "complete", payment_status: "paid", payment_intent: `pi_${ref}` });
 const hook = async (type: string, ref: string, secret = "whsec_dummy") => {
   const payload = JSON.stringify({ type, data: { object: { ...sessions[(await row(ref)).sessionId!], metadata: { ref } } } });
@@ -117,7 +121,7 @@ test("a wrong key sees nothing, and test payments are refused when Stripe is set
 test("payment confirms on return and is written to the ledger once", async () => {
   await pay(main.ref); const r = await view(main); await view(main);
   assert.equal(r.booking.status, "confirmed"); assert.equal(r.booking.payment, "paid"); assert.equal(r.booking.refundAmount, 30); assert.ok(!r.booking.token);
-  assert.deepEqual(ledger(main.ref), [3000]);
+  assert.deepEqual(await ledger(main.ref), [3000]);
 });
 
 test("one online reschedule, which frees the old time", async () => {
@@ -132,7 +136,7 @@ test("one online reschedule, which frees the old time", async () => {
 test("early cancel refunds the fee, and a stale screen is rejected first", async () => {
   assert.equal((await act(main, { action: "cancel", expectAmount: 0 })).code, 409);
   const r = await act(main, { action: "cancel", expectAmount: 30 });
-  assert.equal(r.booking.payment, "refunded"); assert.deepEqual(refunds.at(-1), { pi: `pi_${main.ref}`, amount: 3000 }); assert.deepEqual(ledger(main.ref), [3000, -3000]);
+  assert.equal(r.booking.payment, "refunded"); assert.deepEqual(refunds.at(-1), { pi: `pi_${main.ref}`, amount: 3000 }); assert.deepEqual(await ledger(main.ref), [3000, -3000]);
   const count = refunds.length; assert.equal((await act(main, { action: "cancel", expectAmount: 0 })).code, 409); assert.equal(refunds.length, count);
 });
 
@@ -150,7 +154,7 @@ test("paying in full charges the price; cancelling early returns it all", async 
   assert.equal(sent.filter((s) => s.path === "checkout/sessions").at(-1)!.form.get("line_items[0][price_data][unit_amount]"), "27000");
   assert.equal((await view(b)).booking.refundAmount, 270);
   const r = await act(b, { action: "cancel", expectAmount: 270 });
-  assert.equal(r.booking.payment, "refunded"); assert.deepEqual(ledger(b.ref), [27000, -27000]);
+  assert.equal(r.booking.payment, "refunded"); assert.deepEqual(await ledger(b.ref), [27000, -27000]);
 });
 
 test("paying in full then cancelling late keeps only the fee", async () => {
@@ -159,14 +163,14 @@ test("paying in full then cancelling late keeps only the fee", async () => {
   await edit(b.ref, (x) => { x.date = date; x.time = d[date][0]; });
   assert.equal((await view(b)).booking.refundAmount, PRICE - 30);
   const r = await act(b, { action: "cancel", expectAmount: PRICE - 30 });
-  assert.equal(r.booking.payment, "kept"); assert.equal(r.booking.refunded, 40); assert.deepEqual(ledger(b.ref), [7000, -4000]);
+  assert.equal(r.booking.payment, "kept"); assert.equal(r.booking.refunded, 40); assert.deepEqual(await ledger(b.ref), [7000, -4000]);
 });
 
 test("webhook rejects bad signatures and confirms with good ones", async () => {
   const [d, t] = await far(); const b = await book(PAID, d, t, "hook@example.com"); await pay(b.ref);
   assert.equal((await hook("checkout.session.completed", b.ref, "wrong")).status, 400); assert.equal((await row(b.ref)).status, "pending");
   assert.equal((await hook("checkout.session.completed", b.ref)).status, 200); await hook("checkout.session.completed", b.ref);
-  assert.equal((await row(b.ref)).status, "confirmed"); assert.deepEqual(ledger(b.ref), [3000]);
+  assert.equal((await row(b.ref)).status, "confirmed"); assert.deepEqual(await ledger(b.ref), [3000]);
 });
 
 test("an unpaid hold is released; money arriving afterwards goes back", async () => {
@@ -174,7 +178,7 @@ test("an unpaid hold is released; money arriving afterwards goes back", async ()
   await edit(b.ref, (x) => (x.holdUntil = new Date(Date.now() - 1000).toISOString()));
   assert.ok((await slots(PAID))[d].includes(t)); assert.equal((await row(b.ref)).status, "expired");
   await pay(b.ref); await hook("checkout.session.completed", b.ref);
-  assert.equal((await row(b.ref)).payment, "refunded"); assert.deepEqual(ledger(b.ref), [3000, -3000]);
+  assert.equal((await row(b.ref)).payment, "refunded"); assert.deepEqual(await ledger(b.ref), [3000, -3000]);
 });
 
 test("a payment after a cancel that raced checkout creation is still refunded", async () => {
@@ -211,8 +215,10 @@ test("the first owner needs the setup key, once", async () => {
   assert.equal((await crm({}, "GET", "me")).setup, true);
   const account = { name: "Owner One", email: "owner@example.com", password: "owner-test-password" };
   assert.equal((await crm(owner, "POST", "setup", { ...account, key: "wrong" })).code, 403);
-  const r = await crm(owner, "POST", "setup", { ...account, key: "setup-key-for-tests" });
-  assert.equal(r.code, 200, r.message); ownerId = r.user.id; assert.match(owner.cookie!, /^yuwa_crm=/);
+  const attempts = await Promise.all([1, 2].map(() => crm(owner, "POST", "setup", { ...account, key: "setup-key-for-tests" })));
+  assert.deepEqual(attempts.map(({ code }) => code).sort(), [200, 409]);
+  ownerId = attempts.find(({ code }) => code === 200)!.user.id;
+  assert.match(owner.cookie!, /^yuwa_crm=/);
   assert.equal((await crm({}, "POST", "setup", { ...account, email: "x@example.com", key: "setup-key-for-tests" })).code, 409);
 });
 
@@ -242,12 +248,12 @@ test("the last owner can't be removed", async () => {
 });
 
 /* ---------- CRM: scheduling ---------- */
-test("two people mean two appointments at the same time, shared out, and no third", async () => {
+test("parallel booking requests share out two appointments and reject a third", async () => {
   const [d, t] = await far();
-  const a = await book(PAID, d, t, "pair-a@example.com"), b = await book(PAID, d, t, "pair-b@example.com");
-  assert.equal(a.code, 200, a.message); assert.equal(b.code, 200, b.message);
+  const results = await Promise.all(["a", "b", "c"].map((suffix) => book(PAID, d, t, `pair-${suffix}@example.com`)));
+  assert.deepEqual(results.map((result) => result.code).sort(), [200, 200, 409]);
+  const [a, b] = results.filter((result) => result.code === 200);
   assert.notEqual((await row(a.ref)).staffId, (await row(b.ref)).staffId);
-  assert.equal((await book(PAID, d, t, "pair-c@example.com")).code, 409);
 });
 
 test("time off and services narrow who can be booked", async () => {
@@ -279,7 +285,7 @@ test("only people allowed to take money can record it", async () => {
   await crm(owner, "PATCH", `staff/${stylistId}`, { canTakePayments: true });
   assert.equal((await crm(stylist, "POST", `bookings/${walkIn}/payment`, { amount: 70.5, method: "cash" })).code, 200);
   assert.equal((await crm(stylist, "POST", `bookings/${walkIn}/payment`, { amount: 10, method: "cash", refund: true })).code, 403);
-  assert.deepEqual(ledger(walkIn), [7050]);
+  assert.deepEqual(await ledger(walkIn), [7050]);
 });
 
 /* ---------- CRM: money ---------- */
@@ -288,11 +294,11 @@ test("a failed refund is retried without ever paying twice", async () => {
   failRefunds = "after"; const r = await act(b, { action: "cancel", expectAmount: 30 }); assert.equal(r.booking.payment, "refund_failed");
   failRefunds = false; const before = refunds.length;
   const retry = await crm(owner, "POST", `bookings/${b.ref}/retry-refund`, {});
-  assert.equal(retry.code, 200, retry.message); assert.equal((await row(b.ref)).payment, "refunded"); assert.equal(refunds.length, before); assert.deepEqual(ledger(b.ref), [3000, -3000]);
+  assert.equal(retry.code, 200, retry.message); assert.equal((await row(b.ref)).payment, "refunded"); assert.equal(refunds.length, before); assert.deepEqual(await ledger(b.ref), [3000, -3000]);
 
   const c = await paidBooking("fail2@example.com");
-  failRefunds = "before"; await act(c, { action: "cancel", expectAmount: 30 }); assert.deepEqual(ledger(c.ref), [3000]);
-  failRefunds = false; await crm(owner, "POST", `bookings/${c.ref}/retry-refund`, {}); assert.deepEqual(ledger(c.ref), [3000, -3000]);
+  failRefunds = "before"; await act(c, { action: "cancel", expectAmount: 30 }); assert.deepEqual(await ledger(c.ref), [3000]);
+  failRefunds = false; await crm(owner, "POST", `bookings/${c.ref}/retry-refund`, {}); assert.deepEqual(await ledger(c.ref), [3000, -3000]);
 });
 
 test("the owner can part-refund, then cancel for the rest", async () => {
@@ -301,7 +307,7 @@ test("the owner can part-refund, then cancel for the rest", async () => {
   assert.equal((await crm(owner, "POST", `bookings/${b.ref}/refund`, { amount: 50 })).code, 200);
   assert.equal((await view(b)).booking.refundAmount, 220);
   const r = await crm(owner, "POST", `bookings/${b.ref}/cancel`, { keep: "fee" });
-  assert.equal(r.code, 200, r.message); assert.equal(r.booking.payment, "kept"); assert.deepEqual(ledger(b.ref), [27000, -5000, -19000]);
+  assert.equal(r.code, 200, r.message); assert.equal(r.booking.payment, "kept"); assert.deepEqual(await ledger(b.ref), [27000, -5000, -19000]);
 });
 
 test("studio cancel can keep the fee, and a stylist can't cancel paid bookings", async () => {
@@ -317,13 +323,13 @@ test("a no-show keeps the fee and returns the rest of a full payment", async () 
   await edit(b.ref, (x) => { x.date = "2026-01-05"; x.staffId = stylistId; });
   assert.equal((await crm(stylist, "POST", `bookings/${b.ref}/outcome`, { outcome: "no_show" })).code, 403);
   const r = await crm(owner, "POST", `bookings/${b.ref}/outcome`, { outcome: "no_show" });
-  assert.equal(r.code, 200, r.message); assert.equal(r.booking.payment, "kept"); assert.deepEqual(ledger(b.ref), [27000, -24000]);
+  assert.equal(r.code, 200, r.message); assert.equal(r.booking.payment, "kept"); assert.deepEqual(await ledger(b.ref), [27000, -24000]);
 });
 
 test("reports add up and the spreadsheet can't run formulas", async () => {
   await store.mutate((all) => { all.find((x) => x.ref === walkIn)!.name = "=HYPERLINK(1)"; });
   const r = await crm(owner, "GET", "payments");
-  assert.equal(r.total, store.listPayments().reduce((n, e) => n + e.cents, 0));
+  assert.equal(r.total, (await store.listPayments()).reduce((n, e) => n + e.cents, 0));
   assert.match((await crm(owner, "GET", "payments.csv")).text, /"'=HYPERLINK\(1\)"/);
 });
 
@@ -333,7 +339,7 @@ test("clients are matched, annotated and can be erased", async () => {
   await crm(owner, "PATCH", `clients/${list[0].id}`, { notes: "Sensitive scalp" });
   assert.equal((await crm(owner, "GET", `clients/${list[0].id}`)).client.notes, "Sensitive scalp");
   assert.equal((await crm(owner, "DELETE", `clients/${list[0].id}`)).code, 200);
-  assert.equal((await row(main.ref)).email, ""); assert.equal((await view(main)).code, 404); assert.deepEqual(ledger(main.ref), [3000, -3000]);
+  assert.equal((await row(main.ref)).email, ""); assert.equal((await view(main)).code, 404); assert.deepEqual(await ledger(main.ref), [3000, -3000]);
 });
 
 /* ---------- CRM: website and app content ---------- */
@@ -448,7 +454,7 @@ test("a card link takes the balance once, however the news arrives", async () =>
   assert.equal(f.get("line_items[0][price_data][unit_amount]"), "4000"); assert.equal(f.get("metadata[kind]"), "balance");
   paySession(id);
   assert.equal((await linkHook(b.ref, id)).status, 200); await linkHook(b.ref, id); await appCall(phone, "GET", `bookings/${b.ref}`);
-  assert.deepEqual(ledger(b.ref), [3000, 4000]);
+  assert.deepEqual(await ledger(b.ref), [3000, 4000]);
   const got = await appCall(phone, "GET", `bookings/${b.ref}`);
   assert.equal(got.booking.paidCents, 7000); assert.equal(got.booking.request, undefined); assert.ok(!got.booking.extras[0].paymentIntent);
   assert.equal((await row(b.ref)).payment, "paid", "the fee payment is untouched");
@@ -460,7 +466,7 @@ test("a card link takes the balance once, however the news arrives", async () =>
   assert.equal((await appCall(phone, "POST", `bookings/${b.ref}/card-refund`, { id, amount: 40 })).code, 200);
   assert.deepEqual(refunds.at(-1), { pi: `pi_${id}`, amount: 4000 });
   assert.equal((await appCall(phone, "POST", `bookings/${b.ref}/cancel`, { keep: "nothing" })).code, 200);
-  assert.deepEqual(ledger(b.ref), [3000, 4000, -4000, -3000]);
+  assert.deepEqual(await ledger(b.ref), [3000, 4000, -4000, -3000]);
 });
 
 test("links are replaced, found paid by checking, withdrawn on cancel, and refunded if paid too late", async () => {
@@ -468,14 +474,14 @@ test("links are replaced, found paid by checking, withdrawn on cancel, and refun
   const one = (await appCall(phone, "POST", `bookings/${b.ref}/request`, { amount: 10 })).booking.request.id;
   const two = (await appCall(phone, "POST", `bookings/${b.ref}/request`, { amount: 20 })).booking.request.id;
   assert.equal(sessions[one].status, "expired"); assert.equal((await row(b.ref)).request!.id, two);
-  paySession(two); await appCall(phone, "GET", `bookings/${b.ref}`); assert.deepEqual(ledger(b.ref), [3000, 2000]);
+  paySession(two); await appCall(phone, "GET", `bookings/${b.ref}`); assert.deepEqual(await ledger(b.ref), [3000, 2000]);
 
   const c = await paidBooking("link3@example.com");
   const open = (await appCall(phone, "POST", `bookings/${c.ref}/request`, { amount: 15 })).booking.request.id;
   assert.equal((await appCall(phone, "POST", `bookings/${c.ref}/cancel`, { keep: "nothing" })).code, 200);
   assert.equal(sessions[open].status, "expired"); assert.equal((await row(c.ref)).request, undefined);
   paySession(open); await linkHook(c.ref, open);
-  assert.deepEqual(ledger(c.ref), [3000, -3000, 1500, -1500]);
+  assert.deepEqual(await ledger(c.ref), [3000, -3000, 1500, -1500]);
 });
 
 test("only people allowed to take money can make a link", async () => {
@@ -497,7 +503,7 @@ test("the pretend pay page settles a link in local testing", async () => {
     const url = new URL(r.booking.request.url);
     const pay = () => testPay.POST(new Request("http://x/p", { method: "POST", body: JSON.stringify({ ref: walkIn, t: url.searchParams.get("t"), r: url.searchParams.get("r") }) }));
     assert.equal((await pay()).status, 200); assert.equal((await pay()).status, 409);
-    assert.equal(ledger(walkIn).at(-1), 1250);
+    assert.equal((await ledger(walkIn)).at(-1), 1250);
   } finally { process.env.STRIPE_SECRET_KEY = key; }
 });
 
@@ -506,6 +512,19 @@ test("production without Stripe refuses paid bookings", async () => {
   (process.env as any).NODE_ENV = "production"; delete process.env.STRIPE_SECRET_KEY;
   assert.equal((await book(PAID, d, t, "prod@example.com")).code, 503);
   (process.env as any).NODE_ENV = "test"; process.env.STRIPE_SECRET_KEY = key;
+});
+
+test("a failed booking change rolls back its payment ledger entry", async () => {
+  const before = await row(main.ref);
+  const payments = await ledger(main.ref);
+  await assert.rejects(store.mutate(async (all) => {
+    const booking = all.find(({ ref }) => ref === main.ref)!;
+    booking.staffNotes = "uncommitted";
+    await store.addPayment({ ref: main.ref, kind: "balance", method: "test", cents: 100 });
+    throw new Error("rollback");
+  }), /rollback/);
+  assert.deepEqual(await row(main.ref), before);
+  assert.deepEqual(await ledger(main.ref), payments);
 });
 
 test.after(() => mock.close());

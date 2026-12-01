@@ -9,8 +9,8 @@ const sans = Figtree({ subsets: ["latin"], variable: "--font-figtree", display: 
 
 export const dynamic = "force-dynamic";
 
-export function generateMetadata(): Metadata {
-  const { site, home } = getContent();
+export async function generateMetadata(): Promise<Metadata> {
+  const { site, home } = await getContent();
   return {
     metadataBase: new URL(site.url),
     title: { default: home.seoTitle, template: `%s | ${site.name}` },

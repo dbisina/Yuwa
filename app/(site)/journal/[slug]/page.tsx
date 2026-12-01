@@ -9,13 +9,13 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
-  const a = getContent().journal.articles.find((x) => x.slug === slug);
-  return a ? meta(a.title, a.dek, `/journal/${a.slug}`, { noindex: a.draft }) : {};
+  const a = (await getContent()).journal.articles.find((x) => x.slug === slug);
+  return a ? await meta(a.title, a.dek, `/journal/${a.slug}`, { noindex: a.draft }) : {};
 }
 
 export default async function Article({ params }: Props) {
   const { slug } = await params;
-  const { site, journal: { articles } } = getContent();
+  const { site, journal: { articles } } = await getContent();
   const a = articles.find((x) => x.slug === slug);
   if (!a) notFound();
   const related = articles.filter((x) => x.slug !== a.slug);
@@ -23,7 +23,7 @@ export default async function Article({ params }: Props) {
   const ld = { "@context": "https://schema.org", "@type": "Article", headline: a.title, description: a.dek, datePublished: a.date, author: { "@type": "Organization", name: a.author }, publisher: { "@type": "Organization", name: site.name } };
   return (
     <article className="mx-auto max-w-3xl px-5 pt-36 md:px-10">
-      <Ld data={ld} /><Ld data={breadcrumbLd([{ name: "Home", path: "/" }, { name: "Journal", path: "/journal" }, { name: a.title, path: `/journal/${a.slug}` }])} />
+      <Ld data={ld} /><Ld data={breadcrumbLd(site.url, [{ name: "Home", path: "/" }, { name: "Journal", path: "/journal" }, { name: a.title, path: `/journal/${a.slug}` }])} />
       <nav aria-label="Breadcrumb" className="label text-muted"><Link href="/journal" className="link-u">Journal</Link> / {a.category}</nav>
       <h1 className="display mt-6 text-[clamp(2.8rem,8vw,6rem)]">{a.title}</h1>
       <p className="mt-6 text-lg text-muted">{a.dek}</p>

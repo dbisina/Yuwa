@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import type { Content } from "@/content/model";
 import { getContent } from "./content";
 
-export function meta(title: string, description: string, path: string, opts: { noindex?: boolean } = {}): Metadata {
-  const { site } = getContent();
+export async function meta(title: string, description: string, path: string, opts: { noindex?: boolean } = {}): Promise<Metadata> {
+  const { site } = await getContent();
   const url = `${site.url}${path}`;
   return {
     title, description, alternates: { canonical: url },
@@ -31,10 +31,12 @@ export function localBusinessLd({ site, services }: Content) {
   };
 }
 
-export const breadcrumbLd = (items: { name: string; path: string }[]) => ({
-  "@context": "https://schema.org", "@type": "BreadcrumbList",
-  itemListElement: items.map((it, i) => ({ "@type": "ListItem", position: i + 1, name: it.name, item: `${getContent().site.url}${it.path}` })),
-});
+export function breadcrumbLd(siteUrl: string, items: { name: string; path: string }[]) {
+  return {
+    "@context": "https://schema.org", "@type": "BreadcrumbList",
+    itemListElement: items.map((it, i) => ({ "@type": "ListItem", position: i + 1, name: it.name, item: `${siteUrl}${it.path}` })),
+  };
+}
 
 // The text now comes from an editor, so "<" is escaped to keep it from closing the script tag.
 export const Ld = ({ data }: { data: object }) => (

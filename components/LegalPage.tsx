@@ -3,8 +3,8 @@ import PageHead from "./PageHead";
 import type { LegalDoc } from "@/content/legal";
 import { getContent } from "@/lib/content";
 
-export default function LegalPage({ which }: { which: "terms" | "privacy" }) {
-  const { legal } = getContent();
+export default async function LegalPage({ which }: { which: "terms" | "privacy" }) {
+  const { legal } = await getContent();
   const doc: LegalDoc = legal[which];
   const other = which === "terms" ? { href: "/privacy", label: "Privacy policy" } : { href: "/terms", label: "Terms & conditions" };
   return (

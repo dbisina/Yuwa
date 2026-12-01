@@ -13,6 +13,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
   if (!b || b.status !== "pending") return NextResponse.json({ message: "This booking is no longer waiting for payment." }, { status: 409 });
-  await markPaid(b.ref, `test_${b.ref}`, siteOrigin(req));
+  await markPaid(b.ref, `test_${b.ref}`, await siteOrigin(req));
   return NextResponse.json({ ok: true });
 }

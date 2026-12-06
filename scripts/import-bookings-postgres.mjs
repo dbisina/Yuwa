@@ -14,12 +14,13 @@ const tables = {
   content: ["key", "data", "updated_at", "updated_by"],
   media: ["id", "file", "width", "height", "bytes", "alt", "created_at"],
   enquiries: ["id", "at", "name", "email", "message", "handled"],
+  waitlist: ["id", "service_id", "name", "email", "from_date", "to_date", "created_at", "offered_at", "offered_date", "offered_time", "claim_until"],
 };
 const schema = new URL("../migrations/postgres/001-booking.sql", import.meta.url);
 const batchSize = 500;
 const statuses = new Set(["pending", "confirmed", "cancelled", "expired"]);
-const nullableFields = new Set(["client_id", "staff_id", "start_time", "end_time"]);
-const intFields = new Set(["cents", "width", "height", "bytes", "handled"]);
+const nullableFields = new Set(["client_id", "staff_id", "start_time", "end_time", "offered_at", "offered_date", "offered_time", "claim_until"]);
+const intFields = new Set(["cents", "width", "height", "bytes", "handled", "service_id"]);
 
 class ImportError extends Error {}
 
@@ -49,6 +50,12 @@ function validateRow(table, row, columns, number) {
   if (table === "time_off" && (!validDate(row.from_date) || !validDate(row.to_date) ||
     (row.start_time !== null && !validTime(row.start_time)) || (row.end_time !== null && !validTime(row.end_time)))) {
     invalid("invalid time-off date or time");
+  }
+
+  if (table === "waitlist" && (!validDate(row.from_date) || !validDate(row.to_date) || row.to_date < row.from_date ||
+    (row.offered_date !== null && !validDate(row.offered_date)) ||
+    (row.offered_time !== null && !validTime(row.offered_time)))) {
+    invalid("invalid waitlist date or time");
   }
 
   if (!columns.includes("data")) return;
@@ -158,7 +165,10 @@ async function main() {
 
     const report = {};
     for (const [table, columns] of Object.entries(tables)) {
-      const stats = await importTable(source, target, table, columns);
+      const legacyWaitlist = table === "waitlist" &&
+        !source.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'waitlist'").get();
+      const stats = legacyWaitlist ? { count: 0, checksum: createHash("sha256").digest("hex") }
+        : await importTable(source, target, table, columns);
       if (target) await verifyTable(target, table, columns, stats);
       report[table] = stats.count;
     }

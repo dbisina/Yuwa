@@ -9,6 +9,7 @@ import { getContent } from "./content";
 import { notify } from "./email";
 import { checkoutState, createBalanceCheckout, createCheckout, expireCheckout, paymentMode, refundTo } from "./payments";
 import { diary } from "./staff";
+import { offerOpenedSlot } from "./waitlist";
 import { addPayment, digits, getBooking, mutate, newRef, newToken, pendingBookings } from "./store";
 
 /** Public base address for links we hand out. The request's Host is trusted only outside production. */
@@ -298,7 +299,7 @@ export type Keep = "nothing" | "fee" | "all";
  * Cancel. Customers get back what the notice rule allows; the studio chooses.
  * `expectAmount` is what the customer was shown, so a deadline passing mid-click never surprises them.
  */
-export async function cancel(ref: string, by: "customer" | "studio", opts: { expectAmount?: number; keep?: Keep; staffId?: string } = {}): Promise<Result> {
+export async function cancel(ref: string, by: "customer" | "studio", opts: { expectAmount?: number; keep?: Keep; staffId?: string; origin?: string } = {}): Promise<Result> {
   let current = await getBooking(ref);
   if (!current) return no(404, "Booking not found.");
   if (current.request) {
@@ -333,7 +334,7 @@ export async function cancel(ref: string, by: "customer" | "studio", opts: { exp
   });
   if (!out.ok) return out;
   const booking = out.refund && out.booking.paymentIntent ? await finishRefund(ref, "", opts.staffId) : out.booking;
-  await notify(booking, "cancelled");
+  await Promise.all([notify(booking, "cancelled"), opts.origin && offerOpenedSlot(booking.serviceId, booking.date, booking.time, opts.origin)]);
   return { ok: true, booking };
 }
 
@@ -375,6 +376,7 @@ export async function reschedule(ref: string, date: string, time: string, origin
     if (!studio && !options.canReschedule)
       return no(409, `Online rescheduling needs ${options.changeHours} hours' notice and has a limit. Please contact Yuwa.`);
     if (studio && b.status !== "confirmed" && b.status !== "pending") return no(409, "A cancelled booking can't be moved.");
+    const previous = { date: b.date, time: b.time };
     const sameTime = b.date === date && b.time === time;
     if (sameTime && (!studio || !studio.staffId || studio.staffId === b.staffId)) return no(400, "That is the current time.");
     const others = all.filter((x) => x.ref !== ref);
@@ -391,8 +393,11 @@ export async function reschedule(ref: string, date: string, time: string, origin
       b.rescheduled += 1;
     }
     b.date = date; b.time = time; delete b.outcome;
-    return { ok: true as const, booking: { ...b }, moved: !sameTime };
+    return { ok: true as const, booking: { ...b }, moved: !sameTime, previous };
   });
-  if (out.ok && out.moved) await notify(out.booking, "rescheduled", manageUrl(origin, out.booking));
+  if (out.ok && out.moved) await Promise.all([
+    notify(out.booking, "rescheduled", manageUrl(origin, out.booking)),
+    offerOpenedSlot(out.booking.serviceId, out.previous.date, out.previous.time, origin),
+  ]);
   return out;
 }

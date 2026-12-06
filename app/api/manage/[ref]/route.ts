@@ -41,7 +41,7 @@ export async function POST(req: Request, ctx: Ctx) {
   await settle(b, origin);
 
   if (body?.action === "cancel") {
-    const r = await cancel(b.ref, "customer", { expectAmount: Number(body.expectAmount) });
+    const r = await cancel(b.ref, "customer", { expectAmount: Number(body.expectAmount), origin });
     return r.ok ? json({ booking: { ...await publicView(r.booking), mins: r.booking.mins } }) : json({ message: r.message }, r.status);
   }
   if (body?.action === "reschedule") {

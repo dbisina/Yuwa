@@ -1,10 +1,11 @@
 import { site as defaults } from "@/content/site";
 import { chargeOf, type Booking } from "./booking-core";
 
-export async function send(to: string, subject: string, text: string, replyTo?: string) {
+export async function send(to: string, subject: string, text: string, replyTo?: string, idempotencyKey?: string) {
   const key = process.env.RESEND_API_KEY; if (!key || !to) return false;
   const r = await fetch("https://api.resend.com/emails", {
-    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(idempotencyKey && { "Idempotency-Key": idempotencyKey }) },
+    signal: AbortSignal.timeout(10_000),
     body: JSON.stringify({ from: process.env.CONTACT_FROM ?? "Yuwa Hair World <onboarding@resend.dev>", to, subject, text, ...(replyTo && { reply_to: replyTo }) }),
   }).catch(() => null);
   return !!r?.ok;

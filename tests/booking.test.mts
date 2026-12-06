@@ -534,3 +534,96 @@ test("password guessing is slowed even when the address changes", async () => {
   const codes = []; for (let n = 0; n < 32; n++) codes.push(await guess(n));
   assert.equal(codes[0], 401); assert.equal(codes.at(-1), 429);
 });
+
+/* ---------- waitlist ---------- */
+const waitlist = await import("../app/api/waitlist/route");
+const joinQueue = (payload: object) => waitlist.POST(new Request("http://x/api/waitlist", {
+  method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
+})).then(body);
+const askQueue = (id: number, fromDate: string, toDate: string, email: string) =>
+  ({ serviceId: id, name: "Waitlist Test", email, fromDate, toDate });
+
+test("waitlist validates a service and date range, deduplicates concurrent requests and protects customer details", async () => {
+  const [date, time] = await far();
+  const data = askQueue(PAID, date, date, "Queue+Dedupe@Example.com");
+  assert.equal((await joinQueue({ ...data, serviceId: -17 })).code, 400);
+  assert.equal((await joinQueue({ ...data, toDate: core.addDays(date, -1) })).code, 400);
+  const requests = await Promise.all([joinQueue(data), joinQueue({ ...data, email: data.email.toLowerCase() })]);
+  assert.deepEqual(requests.map((result) => result.code), [200, 200]);
+  assert.equal((await crm({}, "GET", "waitlist")).code, 401);
+  const staff = (await appCall("", "POST", "login", { email: "two@example.com", password: "stylist-test-password" })).token;
+  assert.ok(staff);
+  assert.equal((await appCall(staff, "GET", "waitlist")).code, 403);
+  const entries = (await appCall(phone, "GET", "waitlist")).entries;
+  assert.equal(entries.filter((entry) => entry.email === data.email.toLowerCase()).length, 1);
+  const entry = entries.find((entry) => entry.email === data.email.toLowerCase());
+  assert.equal((await appCall(staff, "POST", `waitlist/${entry.id}/offer`, { date, time })).code, 403);
+  assert.equal((await appCall(phone, "POST", `waitlist/${entry.id}/offer`, { date: core.addDays(date, 1), time })).code, 400);
+});
+
+test("a cancellation emails the oldest matching request, keeps booking security, and never reserves the slot", async () => {
+  const appointment = await paidBooking("release@example.com");
+  const booked = await row(appointment.ref);
+  const { date, time } = booked;
+  for (let other = 0; (await slots(PAID))[date]?.includes(time); other++) {
+    assert.ok(other < 5, "test diary unexpectedly has more than five eligible stylists");
+    const fill = await book(PAID, date, time, `queue-filler-${other}@example.com`);
+    assert.equal(fill.code, 200, fill.message);
+  }
+  const inRange = "queue-slot@example.com";
+  const later = "queue-later@example.com";
+  assert.equal((await joinQueue(askQueue(PAID, date, date, inRange))).code, 200);
+  assert.equal((await joinQueue(askQueue(PAID, date, date, later))).code, 200);
+  const entries = (await appCall(phone, "GET", "waitlist")).entries;
+  const entry = entries.find((person) => person.email === inRange);
+  assert.equal((await appCall(phone, "POST", `waitlist/${entry.id}/offer`, { date, time })).code, 409);
+  assert.equal((await view(appointment, "", "incorrect")).code, 404);
+  assert.equal((await view(appointment)).booking.serviceId, PAID);
+
+  const original = globalThis.fetch;
+  const deliveries: { to: string; subject: string; text: string; key: string | null }[] = [];
+  process.env.RESEND_API_KEY = "test-only";
+  globalThis.fetch = async (url, request) => {
+    if (String(url) !== "https://api.resend.com/emails") return original(url, request);
+    deliveries.push({ ...JSON.parse(String(request?.body)), key: new Headers(request?.headers).get("Idempotency-Key") });
+    return Response.json({ id: "test-email" });
+  };
+  try {
+    assert.equal((await act(appointment, { action: "cancel", expectAmount: 30 })).code, 200);
+    const sentOffers = deliveries.filter((entry) => entry.subject.startsWith("A Yuwa appointment"));
+    assert.equal(sentOffers.length, 1);
+    assert.equal(sentOffers[0].to, inRange);
+    assert.match(sentOffers[0].text, new RegExp(`/book\\?service=${PAID}`));
+    assert.ok(sentOffers[0].key);
+    assert.equal((await appCall(phone, "POST", `waitlist/${entry.id}/offer`, { date, time })).code, 200);
+    assert.equal(deliveries.filter((entry) => entry.subject.startsWith("A Yuwa appointment")).length, 1);
+    assert.ok((await slots(PAID))[date]?.includes(time));
+  } finally {
+    delete process.env.RESEND_API_KEY;
+    globalThis.fetch = original;
+  }
+});
+
+test("an offer can be retried after an email failure without changing the appointment", async () => {
+  const [date, time] = await far(FREE);
+  const email = "queue-retry@example.com";
+  assert.equal((await joinQueue(askQueue(FREE, date, date, email))).code, 200);
+  const entry = (await appCall(phone, "GET", "waitlist")).entries.find((entry) => entry.email === email);
+  const path = `waitlist/${entry.id}/offer`;
+  const data = { date, time };
+  assert.equal((await appCall(phone, "POST", path, data)).code, 502);
+  assert.ok((await slots(FREE))[date]?.includes(time));
+  const original = globalThis.fetch;
+  process.env.RESEND_API_KEY = "test-only";
+  globalThis.fetch = (url, request) => String(url) === "https://api.resend.com/emails"
+    ? Promise.resolve(Response.json({ id: "test-email" })) : original(url, request);
+  try {
+    assert.equal((await appCall(phone, "POST", path, data)).code, 200);
+    const saved = (await appCall(phone, "GET", "waitlist")).entries.find((record) => record.id === entry.id);
+    assert.equal(saved.offeredTime, time);
+    assert.ok(saved.offeredAt);
+  } finally {
+    delete process.env.RESEND_API_KEY;
+    globalThis.fetch = original;
+  }
+});

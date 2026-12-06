@@ -153,6 +153,7 @@ async function main() {
       const existing = await target.query("SELECT to_regnamespace('yuwa_booking') AS schema");
       if (existing.rows[0].schema !== null) throw new ImportError("Target already has a yuwa_booking schema. Import requires a fresh destination.");
       await target.query(readFileSync(schema, "utf8"));
+      await target.query(readFileSync(new URL("../migrations/postgres/002-waitlist.sql", import.meta.url), "utf8"));
     }
 
     const report = {};

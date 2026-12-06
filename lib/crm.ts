@@ -11,6 +11,7 @@ import { paymentMode } from "./payments";
 import { createStaff, endSessions, getStaff, listStaff, saveStaff, setPassword, checkPassword, type Staff } from "./staff";
 import { db, tx } from "./db";
 import * as store from "./store";
+import { listWaitlist, offerWaitlist, WaitlistError } from "./waitlist";
 
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
 const die = (status: number, message: string): never => { throw new HttpError(status, message); };
@@ -291,7 +292,7 @@ const routes: [string, string, Access, Handler][] = [
     if (!isOwner(c.user) && (b.payment === "paid" || b.payment === "refund_failed")) die(403, "This booking has a payment, so the owner needs to cancel it.");
     const keep = str(c.body.keep) as Keep;
     if (!["nothing", "fee", "all"].includes(keep)) die(400, "Choose what to refund.");
-    return done(c.user, await cancel(b.ref, "studio", { keep, staffId: c.user.id }));
+    return done(c.user, await cancel(b.ref, "studio", { keep, staffId: c.user.id, origin: c.origin }));
   }],
   // Card payments by QR code or link.
   ["POST", "bookings/:id/request", "staff", async (c) => {
@@ -472,6 +473,11 @@ const routes: [string, string, Access, Handler][] = [
     return { ok: true };
   }],
 
+  ["GET", "waitlist", "owner", async () => ({ entries: await listWaitlist() })],
+  ["POST", "waitlist/:id/offer", "owner", async ({ args, body, origin }) => {
+    try { return await offerWaitlist(args[0], body.date, body.time, origin); }
+    catch (error) { if (error instanceof WaitlistError) die(error.status, error.message); throw error; }
+  }],
   ["GET", "enquiries", "owner", async () => ({ enquiries: await store.listEnquiries() })],
   ["PATCH", "enquiries/:id", "owner", async ({ args, body }) => { await store.setEnquiryHandled(args[0], body.handled === true); return { ok: true }; }],
 ];

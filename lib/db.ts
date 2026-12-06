@@ -19,6 +19,23 @@ CREATE TABLE IF NOT EXISTS time_off (id TEXT PRIMARY KEY, staff_id TEXT, from_da
 CREATE TABLE IF NOT EXISTS content (key TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, file TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, bytes INTEGER NOT NULL, alt TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS enquiries (id TEXT PRIMARY KEY, at TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, handled INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS waitlist (
+  id TEXT PRIMARY KEY,
+  service_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  from_date TEXT NOT NULL,
+  to_date TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  offered_at TEXT,
+  offered_date TEXT,
+  offered_time TEXT,
+  claim_until TEXT,
+  UNIQUE (service_id, email, from_date, to_date)
+);
+
+CREATE INDEX IF NOT EXISTS waitlist_service_range ON waitlist (service_id, from_date, to_date) WHERE offered_at IS NULL;
+CREATE INDEX IF NOT EXISTS waitlist_email_created ON waitlist (email, created_at);
 `;
 
 // Kept on globalThis so reloading code in development doesn't open the file again and again.

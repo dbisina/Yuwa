@@ -81,7 +81,7 @@ unpublished. Set `YUWA_BOOKING_DATABASE_URL` only after preparing the schema and
 with schema usage and read/write access to the booking tables. Use a separate operator role for schema creation
 and import. The application uses up to five PostgreSQL connections per process.
 
-For a fresh installation, apply `migrations/postgres/001-booking.sql` with `psql --single-transaction --set ON_ERROR_STOP=1`.
+For a fresh installation, apply `migrations/postgres/001-booking.sql` and then `migrations/postgres/002-waitlist.sql`, each with `psql --single-transaction --set ON_ERROR_STOP=1`. For an existing installation, apply migration 002 before deploying the waitlist endpoints.
 For an existing SQLite installation, use the importer below to create and verify the schema.
 
 Use an SQLite backup made with SQLite's backup API or `VACUUM INTO`, or a
